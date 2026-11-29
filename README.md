@@ -8,12 +8,12 @@ Windows-first desktop music requests, school break scheduling and Bilibili MV pl
 
 Use the Windows x64 **setup** installer or single-file **portable** EXE from [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest). Verify the download with `SHA256SUMS.txt` from the same release. Mainland mirror links are listed in each release; they are third-party download proxies.
 
-Current release: [Cplayer v1.4.2](docs/releases/v1.4.2.md), with verified Windows x64 installer and portable download mirrors.
+Current release: [Cplayer v1.4.2](docs/releases/v1.4.2.md), with verified Windows x64 installer and portable download mirrors. Keep the adjacent `UserData` directory when upgrading or moving the portable EXE.
 
 ## Features
 
-- **插件中心 / NoiseLimiter**：设置空白处 3 秒内按 5 次 Enter；唯一动态压制，最高强度加强鼓点抑制，覆盖音乐和 B 站音频，支持 JS/ZIP 插件安装与权限管理
-- **哔哩Song 定位**：拖动预览、松手定位、缓冲显示与暂停状态保留
+- **Plugin center / NoiseLimiter**: Press Enter five times within 3 seconds in the settings background; dynamic compression with stronger drum suppression at maximum strength, music and Bilibili audio support, JS/ZIP plugins and permission controls
+- **BiliSong seeking**: Drag preview, seek on release, buffer display and preserved pause state
 
 - Normal music playback, local library, streaming servers, lyrics and playlists
 - Optional campus mode with a search home, FIFO requests, duplicate detection and drag sorting

@@ -8,7 +8,7 @@
 
 在 [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest) 下载 Windows x64 安装包（setup）或单文件便携版（portable）。每次发布均附源码、构建来源和 `SHA256SUMS.txt`。中国大陆镜像地址列在对应 Release 中；镜像为第三方下载代理，请使用同一版本的校验值核对文件。
 
-当前版本：[Cplayer v1.4.2](docs/releases/v1.4.2.md)，含 Windows x64 安装包、便携版及大陆代理链接。
+当前版本：[Cplayer v1.4.2](docs/releases/v1.4.2.md)，Windows x64 安装包和便携版均已完成构建、程序验收及大陆代理完整下载校验。便携升级请保留 EXE 同级的 `UserData` 文件夹。
 
 ## 主要功能
 

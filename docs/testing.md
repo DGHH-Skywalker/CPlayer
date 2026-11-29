@@ -272,4 +272,26 @@ v1.4.1 最终发行：[45808171867](https://github.com/DGHH-Skywalker/CPlayer/ac
 
 最终补测：旧队列缺少封面且公开 API 返回 HTTP 412 时，后台文档现在在 dom-ready、加载完成和媒体元数据事件读取同一视频的公开资料。禁用 API 补充的真实匿名样本恢复标题、300 像素封面和 974000 ms 时长，同时后台解码 1920×1080，隐藏后进度继续，上课释放文档。新增两项回归防止迟到接口移除新封面、截止后的页面资料覆盖重用 token 的新任务；元数据与终态定向共 35 项通过，真实后台夹具 pageMetadataFallback=true。
 
-相同普通首页启动后 60 秒的进程工作集：v1.4.1 为 661888 KiB，v1.4.2 为 665428 KiB，差值 3540 KiB（约 3.5 MiB）。两次为相同 Linux 环境的新配置；不是 Windows 低配电脑的长期占用保证。
+相同普通首页启动后 60 秒的进程工作集：v1.4.1 为 661888 KiB；v1.4.2 候选为 665428 KiB，最终产品代码复测为 658536 KiB。各次为相同 Linux 环境的新配置，处于相同量级；单次采样不能推断 Windows 低配电脑或长期占用。
+
+### v1.4.2 正式发行
+
+产品提交 `9418ba597d17037254585c32b1c9716f3ddab763`。[正式发布](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/46240255806) prepare / Windows / publish 全成功；[最终同提交的真实站点四模式](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/46240268619) 全成功。
+
+| 项目                                     | 最终结果                                                                         |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| Web / Node                               | 116 文件、831 项 / 53 项通过                                                     |
+| Rust DSP / 适配器、发布工具              | 11 项、7 项通过                                                                  |
+| Windows 原生音频                         | 127 项通过、4 项忽略，忽略原因同前                                               |
+| 类型、Lint、文档、正式 Windows 构建      | 通过                                                                             |
+| Electron 三夹具与 100% / 125% / 150% DPI | 通过，新增真实 IndexedDB 空值编码验证                                            |
+| 正式便携程序                             | 迁移、后台、封面、搜索、暂停定位、最小化、绝对分钟边界、清队列及重启保留全部通过 |
+| 8 个附件、两个代理 EXE                   | 完整下载，原始 GitHub 摘要及 SHA256SUMS 一致                                     |
+
+首次正式包验收在直接读取 IndexedDB 时错误要求 null；localforage 实际将 null 编码为 undefined。修正原始读取断言，补充真实 localforage / IndexedDB 编码检查，并等待 Chromium 异步销毁文档，完整重建及复验通过。
+
+正式后台样本：搜索前 0.809796 秒，搜索/浏览导航后 1.799506 秒，均 paused=false；暂停定位停在 5 秒，恢复并最小化后 6.135287 秒仍播放且文档 visible。封面、专辑与 now-playing 快照相同，真实图宽 300。16:10:00（Asia/Shanghai）边界后 212 ms 观察到 CLASS、清空已确认；磁盘队列为空、无洗牌曲目备份、晚到 play 被拒绝，重启保留当前作息、迁移原文件与自定义歌词服务。212 ms 为轮询观察的清空确认延迟，不是声学截止精度。
+
+增强与最高强度样本 1920×1080；关闭 no-login 和关闭 Core 为 640×360。四组未登录、readyState=4、真实封面 26908 字节 / 300×300 JPEG、片尾 ended=1 后保持暂停；100 强度峰值 0.0158489328。Windows 正式包启动页面时钟为 bootstrap 156 ms、player-ready 573 ms、app-mounted 625 ms、startup-complete 1010 ms，属于单次 CI 页面样本，不是双击到可用的计时。
+
+下载与校验文件见 `dist/release-v1.4.2/`，摘要与镜像见 [发布记录](releases/v1.4.2.md)。Windows runner 没有音频输出端点，nativeAudio.verified=false；实体扬声器、真实休眠/恢复、账号交互、多显示器及安装/卸载向导人工流程仍未验收，不能以 CI 成功代替。
