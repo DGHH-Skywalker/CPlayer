@@ -150,16 +150,18 @@ export const verifyBackgroundSchoolPlayback = async (client: DebugClient, hooks:
       state: string;
       list: unknown[];
       original: unknown;
+      originalKeys: number;
       playback: { success: boolean };
     }>(
       client,
-      `(async()=>{const pinia=document.getElementById('app').__vue_app__.config.globalProperties.$pinia;const database=await new Promise((ok,fail)=>{const request=indexedDB.open('splayer');request.onsuccess=()=>ok(request.result);request.onerror=()=>fail(request.error)});const values=await new Promise((ok,fail)=>{const transaction=database.transaction('queue','readonly'),store=transaction.objectStore('queue'),a=store.get('playList'),b=store.get('originalPlayList');transaction.oncomplete=()=>ok({list:a.result,original:b.result});transaction.onerror=()=>fail(transaction.error)});database.close();return{...values,track:pinia._s.get('media').track,playIndex:pinia._s.get('status').playIndex,state:pinia._s.get('status').state,playback:await window.api.player.play()}})()`,
+      `(async()=>{const pinia=document.getElementById('app').__vue_app__.config.globalProperties.$pinia;const database=await new Promise((ok,fail)=>{const request=indexedDB.open('splayer');request.onsuccess=()=>ok(request.result);request.onerror=()=>fail(request.error)});const values=await new Promise((ok,fail)=>{const transaction=database.transaction('queue','readonly'),store=transaction.objectStore('queue'),a=store.get('playList'),b=store.get('originalPlayList'),c=store.count('originalPlayList');transaction.oncomplete=()=>ok({list:a.result,original:b.result,originalKeys:c.result});transaction.onerror=()=>fail(transaction.error)});database.close();return{...values,track:pinia._s.get('media').track,playIndex:pinia._s.get('status').playIndex,state:pinia._s.get('status').state,playback:await window.api.player.play()}})()`,
     );
     assert.equal(cleared.track, null);
     assert.equal(cleared.playIndex, -1);
     assert.equal(cleared.state, "stopped");
     assert.deepEqual(cleared.list, []);
-    assert.equal(cleared.original, null);
+    assert.equal(cleared.original, undefined);
+    assert.equal(cleared.originalKeys, 0, "随机播放备份键没有从存储中删除");
     assert.equal(cleared.playback.success, false);
     await evaluate(client, "window.api.plugins.uninstall('carbonv.background-acceptance')");
     const report = {
