@@ -1,3 +1,5 @@
+import { watch } from "vue";
+import { applyBilibiliSongMetadata } from "./bilibiliSongMetadata";
 import { cancelBilibiliSeek, acceptBilibiliPosition, seekBilibili } from "./bilibiliSeek";
 import type { Track } from "@shared/types/player";
 import type { BilibiliSongEvent } from "@shared/types/bilibili";
@@ -6,7 +8,7 @@ import { useMediaStore } from "@/stores/media";
 import { canRequestNow, schoolState } from "@/stores/school";
 import * as playback from "@/services/playback";
 import { nextTrack, stop } from "@/core/player";
-import { queueLength, queue } from "@/stores/queue";
+import { queueLength } from "@/stores/queue";
 import { toast } from "@/composables/useToast";
 
 let active: {
@@ -18,6 +20,7 @@ let active: {
 } | null = null;
 let revision = 0;
 let unsubscribe: (() => void) | undefined;
+let unsubscribeMetadata: (() => void) | undefined;
 
 /** 判断原生事件是否应由当前网页队列项隔离 */
 export const isBilibiliSongActive = (): boolean => active !== null;
@@ -60,12 +63,6 @@ export const handleBilibiliSongEvent = async (event: BilibiliSongEvent): Promise
       return;
     active = null;
     status.isPlayerExpanded = false;
-    const { default: router } = await import("@/router");
-    if (
-      queue.value[index + 1]?.source !== "bilibili" &&
-      router.currentRoute.value.path === "/bilibili"
-    )
-      await router.push("/");
     if (
       active ||
       revision !== owner.revision ||
@@ -91,7 +88,7 @@ export const handleBilibiliSongEvent = async (event: BilibiliSongEvent): Promise
 };
 
 /**
- * 在现有队列索引上启动网页播放器，页面显示交由既有路由
+ * 在现有队列索引上启动独立后台播放器，不改变用户当前页面
  * @param track - 已验证的网页曲目
  * @param autoPlay - 是否立即播放
  */
@@ -113,11 +110,20 @@ export const startBilibiliSong = async (track: Track, autoPlay: boolean): Promis
     unsubscribe = window.api.bilibili.onSong((event) => {
       void handleBilibiliSongEvent(event);
     });
+  if (!unsubscribeMetadata)
+    unsubscribeMetadata = window.api.bilibili.onSongMetadata((event) => {
+      applyBilibiliSongMetadata(
+        event,
+        (current) =>
+          !!active &&
+          !active.finished &&
+          active.token === current.token &&
+          active.id === current.track.id &&
+          active.generation === current.generation,
+      );
+    });
   const result = await window.api.player.stop();
   if (!result.success) throw new Error("无法停止音乐播放器");
-  if (active !== owner || !canRequestNow()) return;
-  const { default: router } = await import("@/router");
-  await router.push("/bilibili");
   if (active !== owner || !canRequestNow()) return;
   await window.api.bilibili.playSong(toRaw(track), owner.token, autoPlay);
 };
@@ -152,11 +158,21 @@ export const controlBilibiliSong = async (
       );
     return;
   }
-  if (command === "play") {
-    useStatusStore().isPlayerExpanded = false;
-    const { default: router } = await import("@/router");
-    await router.push("/bilibili");
-  }
   if (active === owner && canRequestNow() && owner.generation === schoolState.value.generation)
     await window.api.bilibili.controlSong(command, owner.token, position);
 };
+
+/** 配置更新仍允许播放时续接当前代次，真正截止先作废所有者且不能在下节复活 */
+export const reconcileBilibiliSchoolState = (): void => {
+  const owner = active;
+  if (!owner) return;
+  if (!canRequestNow() || schoolState.value.pendingClear) {
+    void stopBilibiliSong().catch((error) => console.error("[bilibili] 截止停止失败", error));
+    return;
+  }
+  owner.generation = schoolState.value.generation;
+};
+const stopSchoolWatch = watch(() => schoolState.value, reconcileBilibiliSchoolState, {
+  flush: "sync",
+});
+if (import.meta.hot) import.meta.hot.dispose(stopSchoolWatch);

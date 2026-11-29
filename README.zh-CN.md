@@ -8,7 +8,7 @@
 
 在 [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest) 下载 Windows x64 安装包（setup）或单文件便携版（portable）。每次发布均附源码、构建来源和 `SHA256SUMS.txt`。中国大陆镜像地址列在对应 Release 中；镜像为第三方下载代理，请使用同一版本的校验值核对文件。
 
-当前版本：[Cplayer v1.4.1](docs/releases/v1.4.1.md)，含 Windows x64 安装包、便携版及已完整下载核验的大陆代理链接。
+当前版本：[Cplayer v1.4.2](docs/releases/v1.4.2.md)，含 Windows x64 安装包、便携版及大陆代理链接。
 
 ## 主要功能
 
@@ -52,8 +52,10 @@ pnpm build:win --x64 --publish never
 
 遵循 [AGPL-3.0](LICENSE)，原作者和贡献者保留各自代码版权，来源见 [NOTICE](NOTICE.md)。Core 保留 [MIT 许可](vendor/bilikit/LICENSE) 及 [品牌资产条款](vendor/bilikit/BRAND-ASSETS.md)。平台商标、音乐与视频内容归相应权利人所有。
 
-[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.1](docs/releases/v1.4.1.md)
+[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.2](docs/releases/v1.4.2.md)
 
 [渐进启动与按需加载](docs/startup-loading.md)：先准备播放与歌词，优先分发历史歌曲恢复，设置和非核心弹窗按点击加载。
 
 DSP 浏览器资源固定分发，应用构建仅校验；修改 DSP 时在 Linux / WSL 安装 `wasm32-unknown-unknown` 后运行 `pnpm build:dynamics`，提交 WASM 和清单。正式 Release 会在 Linux CI 重建核对。
+
+[配置升级与恢复](docs/configuration-upgrade.md)：自动迁移已知旧品牌目录的作息，保留备份；便携升级请保留同级 `UserData`。自动调度独立于校园首页开关，哔哩Song 后台播放不因搜索、切页或隐藏窗口暂停，并显示视频封面。

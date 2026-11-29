@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   school: { value: { generation: 0, config: {} as typeof defaultSchoolConfig } },
   allowed: true,
 }));
+vi.mock("./bilibiliSongMetadata", () => ({ applyBilibiliSongMetadata: vi.fn() }));
 vi.mock("@/core/player", () => ({ nextTrack: mocks.next, stop: mocks.playerStop }));
 vi.mock("@/stores/queue", () => ({ queueLength: { value: 3 }, queue: { value: [] } }));
 vi.mock("@/router", () => ({
@@ -38,7 +39,9 @@ import {
   startBilibiliSong,
   stopBilibiliSong,
   handleBilibiliSongEvent,
+  controlBilibiliSong,
   isBilibiliSongActive,
+  reconcileBilibiliSchoolState,
 } from "./bilibiliSong";
 
 const track = createBilibiliSong(
@@ -58,7 +61,12 @@ beforeEach(async () => {
   Object.assign(window, {
     api: {
       player: { stop: mocks.stop },
-      bilibili: { playSong: mocks.play, controlSong: mocks.control, onSong: () => () => {} },
+      bilibili: {
+        playSong: mocks.play,
+        controlSong: mocks.control,
+        onSong: () => () => {},
+        onSongMetadata: () => () => {},
+      },
     },
   });
 });
@@ -92,9 +100,16 @@ describe("哔哩Song 网页队列", () => {
     await handleBilibiliSongEvent(event);
     expect(mocks.next).toHaveBeenCalledTimes(1);
     expect(mocks.control).toHaveBeenCalledWith("stop", token);
-    expect(mocks.navigate).toHaveBeenLastCalledWith("/");
+    expect(mocks.navigate).not.toHaveBeenCalled();
     expect(mocks.status.isPlayerExpanded).toBe(false);
     expect(isBilibiliSongActive()).toBe(false);
+  });
+  it("启动、手动恢复和结束都不干扰用户正在浏览的页面", async () => {
+    await startBilibiliSong(track, true);
+    await controlBilibiliSong("pause");
+    await controlBilibiliSong("play");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.control).toHaveBeenCalledWith("play", expect.any(String), undefined);
   });
   it("上课作废视频结束的自动切歌", async () => {
     await startBilibiliSong(track, true);
@@ -178,4 +193,52 @@ describe("哔哩Song 网页队列", () => {
     expect(mocks.next).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalledWith("/");
   });
+});
+
+describe("后台歌曲配置代次续接", () => {
+  it("允许状态的普通配置更新后原曲仍可暂停恢复", async () => {
+    await startBilibiliSong(track, true);
+    const token = mocks.play.mock.calls[0]![1];
+    mocks.school.value.generation++;
+    reconcileBilibiliSchoolState();
+    await controlBilibiliSong("pause");
+    await controlBilibiliSong("play");
+    expect(mocks.control).toHaveBeenCalledWith("pause", token, undefined);
+    expect(mocks.control).toHaveBeenCalledWith("play", token, undefined);
+  });
+  it("锁定时立即移除前端所有者，下一课间不能复用旧token", async () => {
+    await startBilibiliSong(track, true);
+    const token = mocks.play.mock.calls[0]![1];
+    mocks.allowed = false;
+    mocks.school.value.generation++;
+    reconcileBilibiliSchoolState();
+    expect(isBilibiliSongActive()).toBe(false);
+    expect(mocks.control).toHaveBeenCalledWith("stop", token);
+    mocks.allowed = true;
+    mocks.school.value.generation++;
+    reconcileBilibiliSchoolState();
+    mocks.control.mockClear();
+    await controlBilibiliSong("play");
+    expect(mocks.control).not.toHaveBeenCalled();
+  });
+});
+
+it("片尾等待期间的普通配置更新不会遗留失效的finished所有者", async () => {
+  await startBilibiliSong(track, true);
+  const token = mocks.play.mock.calls[0]![1];
+  const gate = Promise.withResolvers<void>();
+  mocks.control.mockReturnValueOnce(gate.promise);
+  const ending = handleBilibiliSongEvent({
+    token,
+    trackId: track.id,
+    state: "ended",
+    position: 1000,
+    duration: 1000,
+  });
+  mocks.school.value.generation++;
+  reconcileBilibiliSchoolState();
+  gate.resolve();
+  await ending;
+  expect(isBilibiliSongActive()).toBe(false);
+  expect(mocks.next).toHaveBeenCalledOnce();
 });

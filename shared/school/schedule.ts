@@ -81,6 +81,7 @@ export const validateSchoolConfig = (config: SchoolConfig): SchoolConfig => {
     !Array.isArray(config.breaks) ||
     !Array.isArray(config.disabledDates) ||
     !config.specialDates ||
+    typeof config.specialDates !== "object" ||
     Array.isArray(config.specialDates)
   )
     throw new Error("时间表格式错误");

@@ -8,7 +8,7 @@ Windows-first desktop music requests, school break scheduling and Bilibili MV pl
 
 Use the Windows x64 **setup** installer or single-file **portable** EXE from [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest). Verify the download with `SHA256SUMS.txt` from the same release. Mainland mirror links are listed in each release; they are third-party download proxies.
 
-Current release: [Cplayer v1.4.1](docs/releases/v1.4.1.md), with verified Windows x64 installer and portable download mirrors.
+Current release: [Cplayer v1.4.2](docs/releases/v1.4.2.md), with verified Windows x64 installer and portable download mirrors.
 
 ## Features
 
@@ -48,8 +48,10 @@ GitHub Actions runs the checks, builds native modules and Windows packages, laun
 
 AGPL-3.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE.md). Original contributions retain their authors' copyrights. The bundled Core retains its [MIT license](vendor/bilikit/LICENSE) and [brand asset terms](vendor/bilikit/BRAND-ASSETS.md). Music, videos and platform accounts remain subject to their providers' rules.
 
-[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.1](docs/releases/v1.4.1.md)
+[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.2](docs/releases/v1.4.2.md)
 
 [渐进启动与按需加载](docs/startup-loading.md)：先准备播放与歌词，优先分发历史歌曲恢复，设置和非核心弹窗按点击加载。
 
 DSP 浏览器资源固定分发，应用构建仅校验；修改 DSP 时在 Linux / WSL 安装 `wasm32-unknown-unknown` 后运行 `pnpm build:dynamics`，提交 WASM 和清单。正式 Release 会在 Linux CI 重建核对。
+
+[配置升级与恢复](docs/configuration-upgrade.md)：自动迁移已知旧品牌目录的作息，保留备份；便携升级请保留同级 `UserData`。自动调度独立于校园首页开关，哔哩Song 后台播放不因搜索、切页或隐藏窗口暂停，并显示视频封面。

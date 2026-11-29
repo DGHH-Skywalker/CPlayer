@@ -1,7 +1,11 @@
 import { registerDynamics } from "../electron/main/services/audioEffects";
-import { DEFAULT_DYNAMICS } from "../shared/types/audioEffects";
+import { DEFAULT_DYNAMICS, dynamicsSafetyCeilingDb } from "../shared/types/audioEffects";
+import {
+  readBilibiliSongFromPage,
+  resolveBilibiliArtworkData,
+} from "../electron/main/services/bilibiliSongMetadata";
 import assert from "node:assert/strict";
-import { app, BrowserWindow, WebContentsView, session } from "electron";
+import { app, BrowserWindow, WebContentsView, session, nativeImage } from "electron";
 import { mkdir, writeFile } from "node:fs/promises";
 import { BilikitLoader } from "../electron/main/services/bilikitLoader";
 import { parseBilibiliSong } from "../shared/bilibiliSong";
@@ -48,7 +52,10 @@ const run = async (): Promise<void> => {
   );
   const ending = process.env.CPLAYER_TEST_ENDING === "true";
   const token = "carbonv-live-ending";
-  registerDynamics("live-noise", DEFAULT_DYNAMICS);
+  const strength = Number(process.env.CPLAYER_DYNAMICS_STRENGTH ?? 50);
+  assert.ok(Number.isFinite(strength) && strength >= 0 && strength <= 100);
+  const dynamicsConfig = { ...DEFAULT_DYNAMICS, strength };
+  registerDynamics("live-noise", dynamicsConfig);
   await loader.install(core, noLogin, ending ? { token, url, autoPlay: true } : null);
   try {
     await wc.loadURL(url);
@@ -75,6 +82,31 @@ const run = async (): Promise<void> => {
   }
   const result = await wc.executeJavaScript(
     "({ url: location.href, title: document.title, node: typeof require, early: !!globalThis.__carbonv_core_document_start__, videos: [...document.querySelectorAll('video')].map(v => ({width:v.videoWidth,height:v.videoHeight,readyState:v.readyState,paused:v.paused,time:v.currentTime,error:v.error?.code})) })",
+  );
+  await mkdir("test-results", { recursive: true });
+  const metadata = await readBilibiliSongFromPage(wc);
+  assert.ok(metadata.cover?.includes("@300w_300h_1c.jpg"), "未取得 B 站视频小封面");
+  assert.ok(metadata.coverOriginal && metadata.album?.cover === metadata.cover);
+  const coverData = await resolveBilibiliArtworkData(metadata, undefined, dedicated);
+  assert.ok(coverData?.length, "未下载到系统媒体封面");
+  const artwork = nativeImage.createFromBuffer(coverData).getSize();
+  assert.ok(
+    artwork.width > 0 && artwork.width <= 300 && artwork.height > 0 && artwork.height <= 300,
+  );
+  await writeFile(
+    "test-results/bilibili-metadata.json",
+    JSON.stringify({ track: metadata, artwork, bytes: coverData.length }, null, 2),
+  );
+  console.log(
+    JSON.stringify({
+      bilibiliMetadata: {
+        title: metadata.title,
+        cover: metadata.cover,
+        artwork,
+        bytes: coverData.length,
+      },
+      strength,
+    }),
   );
   const loggedIn = (await dedicated.cookies.get({ name: "SESSDATA" })).length > 0;
   const report = {
@@ -115,11 +147,14 @@ const run = async (): Promise<void> => {
     await new Promise((done) => setTimeout(done, 100));
   }
   const audioGraph = await wc.executeJavaScript("window.__carbonvDynamics?.status()");
-  console.log(JSON.stringify({ noiseLimiter: audioGraph, core, noLogin }));
+  console.log(JSON.stringify({ noiseLimiter: audioGraph, core, noLogin, strength }));
   await writeFile("test-results/bilibili-noiselimiter.json", JSON.stringify(audioGraph, null, 2));
   assert.ok(
     audioGraph?.reports?.some(
-      (r) => r?.state === "active" && r.peak > 0 && r.peak <= 10 ** (-12 / 20) + 1e-5,
+      (r) =>
+        r?.state === "active" &&
+        r.peak > 0 &&
+        r.peak <= 10 ** (dynamicsSafetyCeilingDb(dynamicsConfig) / 20) + 1e-5,
     ),
     "真实 B 站音频未经过有效的 WASM 保护",
   );

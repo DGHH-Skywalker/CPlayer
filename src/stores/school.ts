@@ -21,6 +21,5 @@ export const isSchoolMode = (): boolean => schoolState.value.config.enabled;
 /** 判断当前是否允许添加和播放 */
 export const canRequestNow = (): boolean =>
   !schoolState.value.pendingClear &&
-  (!isSchoolMode() ||
-    !schoolState.value.config.scheduleEnabled ||
+  (!schoolState.value.config.scheduleEnabled ||
     (schoolState.value.phase === "BREAK" && (schoolState.value.endAt ?? 0) > Date.now()));

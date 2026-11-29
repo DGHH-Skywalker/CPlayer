@@ -810,6 +810,7 @@ export const registerPlayerIpc = (): void => {
   ipcMain.handle("player:setVolume", (_event, volume: number) => {
     try {
       getPlayer().setVolume(volume);
+      if (biliSongTransport.current) biliSongTransport.setVolume?.(volume);
       mediaService.setVolume(volume);
       return { success: true };
     } catch (error) {
@@ -924,6 +925,7 @@ export const registerPlayerIpc = (): void => {
   ipcMain.handle("player:setSpeed", (_event, speed: number) => {
     try {
       getPlayer().setSpeed(speed);
+      if (biliSongTransport.current) biliSongTransport.setSpeed?.(speed);
       mediaService.setRate(speed);
       nowPlaying.onSpeedChange(speed);
       return { success: true };
@@ -1134,6 +1136,7 @@ export const registerPlayerIpc = (): void => {
           if (event.volume != null) {
             if (0 <= event.volume && event.volume <= 1) {
               inst.setVolume(event.volume);
+              if (biliSongTransport.current) biliSongTransport.setVolume?.(event.volume);
               mediaService.setVolume(event.volume);
               sendToMain("player:event", {
                 type: "status",
@@ -1155,6 +1158,7 @@ export const registerPlayerIpc = (): void => {
           if (event.rate != null) {
             if (0.5 <= event.rate && event.rate <= 2.0) {
               inst.setSpeed(event.rate);
+              if (biliSongTransport.current) biliSongTransport.setSpeed?.(event.rate);
               mediaService.setRate(event.rate);
               nowPlaying.onSpeedChange(event.rate);
               sendToMain("player:event", {

@@ -59,6 +59,42 @@ describe("校园绝对时间调度与停止屏障", () => {
     scheduler.acknowledge(scheduler.get().pendingClear!);
     expect(scheduler.get().phase).toBe("BREAK");
   });
+  it("同一绝对时刻重启且旧代次未写盘时，截止标识仍不可重复", () => {
+    const hooks = { now: Date.now, stop, publish: vi.fn(), persist: vi.fn() };
+    const first = new SchoolScheduler(config(), hooks, 1);
+    const firstEvent = first.get().pendingClear;
+    first.dispose();
+    scheduler = new SchoolScheduler(config(), hooks, 1);
+    expect(scheduler.get().pendingClear).not.toBe(firstEvent);
+  });
+  it("确认记录写盘失败保留同一清理锁，重试成功后才允许本次课间播放", () => {
+    const persist = vi.fn();
+    scheduler = new SchoolScheduler(config(), { now: Date.now, stop, publish: vi.fn(), persist });
+    const id = scheduler.get().pendingClear!;
+    persist.mockImplementationOnce(() => {
+      throw new Error("确认无法落盘");
+    });
+    expect(() => scheduler.acknowledge(id)).toThrow("确认无法落盘");
+    expect(scheduler.get().pendingClear).toBe(id);
+    expect(scheduler.allowsPlayback()).toBe(false);
+    scheduler.acknowledge(id);
+    expect(scheduler.get().lastCleared).toBe(id);
+    expect(scheduler.allowsPlayback()).toBe(true);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, "legacy"])(
+    "损坏的旧运行态代次不会让网页所有者永远失配: %s",
+    (generation) => {
+      scheduler = new SchoolScheduler(
+        config(),
+        { now: Date.now, stop, publish: vi.fn(), persist: vi.fn() },
+        generation as number,
+      );
+      expect(scheduler.get().generation).toBe(1);
+      scheduler.acknowledge(scheduler.get().pendingClear!);
+      expect(scheduler.allowsPlayback()).toBe(true);
+    },
+  );
   it("精确上课边界先锁定并硬停止，不等待前端", () => {
     start();
     stop.mockClear();
@@ -151,6 +187,61 @@ describe("校园绝对时间调度与停止屏障", () => {
     expect(publish).toHaveBeenCalledOnce();
     expect(scheduler.get().pendingClear).toBe(id);
     expect(stop).not.toHaveBeenCalled();
+  });
+  it("校园首页关闭时自动调度仍独立锁定并在上课边界硬停止", () => {
+    const c = config();
+    c.enabled = false;
+    start(c);
+    expect(scheduler.get().phase).toBe("BREAK");
+    stop.mockClear();
+    vi.advanceTimersByTime(10 * 60000);
+    expect(scheduler.get().phase).toBe("CLASS");
+    expect(scheduler.allowsPlayback()).toBe(false);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+  it("空时间表开启自动调度在普通模式也保持CLASS", () => {
+    const c = config();
+    c.enabled = false;
+    c.breaks = [];
+    start(c);
+    expect(scheduler.get().phase).toBe("CLASS");
+    expect(scheduler.allowsPlayback()).toBe(false);
+  });
+  it("切换校园首页不停止现有课间，关闭自动调度立即恢复普通播放", () => {
+    start();
+    stop.mockClear();
+    const c = config();
+    c.enabled = false;
+    scheduler.configure(c);
+    expect(scheduler.get().phase).toBe("BREAK");
+    expect(stop).not.toHaveBeenCalled();
+    c.scheduleEnabled = false;
+    scheduler.configure(c);
+    expect(scheduler.get().phase).toBe("DISABLED");
+    expect(scheduler.allowsPlayback()).toBe(true);
+    expect(stop).not.toHaveBeenCalled();
+  });
+  it("写盘异常发生在硬停止之后，不能因磁盘问题继续放歌", () => {
+    const persist = vi.fn();
+    const report = vi.fn();
+    scheduler = new SchoolScheduler(config(), {
+      now: Date.now,
+      stop,
+      persist,
+      publish: vi.fn(),
+      error: report,
+    });
+    scheduler.acknowledge(scheduler.get().pendingClear!);
+    scheduler.start();
+    stop.mockClear();
+    persist.mockImplementation(() => {
+      expect(stop).toHaveBeenCalledOnce();
+      throw new Error("disk full");
+    });
+    expect(() => vi.advanceTimersByTime(10 * 60000)).not.toThrow();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(scheduler.allowsPlayback()).toBe(false);
+    expect(report).toHaveBeenCalledWith("校园运行状态保存失败", expect.any(Error));
   });
   it("释放所有计时器", () => {
     start();

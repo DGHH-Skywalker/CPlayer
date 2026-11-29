@@ -1,0 +1,44 @@
+{
+  "__configVersion": 2,
+  "system": { "uiZoom": 125, "onboardingCompleted": true },
+  "school": {
+    "enabled": true,
+    "searchHome": true,
+    "scheduleEnabled": true,
+    "autoPlayFirstRequest": false,
+    "breaks": [
+      {
+        "id": "school-break",
+        "name": "课间",
+        "weekdays": [1, 2, 3, 4, 5],
+        "startTime": "09:40",
+        "endTime": "10:00",
+        "enabled": true,
+        "autoPlayFirstRequest": false
+      }
+    ],
+    "disabledDates": ["2026-11-27"],
+    "specialDates": {
+      "2026-11-28": [
+        {
+          "id": "special",
+          "name": "临时课间",
+          "weekdays": [6],
+          "startTime": "14:00",
+          "endTime": "14:15",
+          "enabled": true,
+          "autoPlayFirstRequest": true
+        }
+      ],
+      "2026-11-29": []
+    },
+    "bilibili": {
+      "enabled": true,
+      "coreEnabled": false,
+      "noLogin": false,
+      "retainLogin": true,
+      "pauseOnClass": true,
+      "audioPolicy": "parallel"
+    }
+  }
+}

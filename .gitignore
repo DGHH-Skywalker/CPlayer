@@ -31,5 +31,5 @@ package-lock.json
 *.pfx
 *.p12
 
-.electron-browser-test.cjs
+.electron-*-test.cjs
 test-results/

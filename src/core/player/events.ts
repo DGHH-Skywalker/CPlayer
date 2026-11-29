@@ -1,4 +1,4 @@
-import { isSchoolMode, canRequestNow } from "@/stores/school";
+import { canRequestNow } from "@/stores/school";
 import { queueEntries } from "@/stores/queue";
 import { isBilibiliSongActive } from "@/services/bilibiliSong";
 import type { PlayerEvent } from "@shared/types/player";
@@ -81,7 +81,6 @@ export const handleEvent = async (event: PlayerEvent): Promise<void> => {
   )
     return;
   if (
-    isSchoolMode() &&
     !canRequestNow() &&
     ![
       "getQueue",

@@ -2,7 +2,7 @@ import { schoolState } from "@/stores/school";
 import { stopAndClearForClass } from "./requestPlayback";
 import type { SchoolSnapshot } from "@shared/types/school";
 
-let clearing: string | null = null;
+let clearing: { eventId: string; promise: Promise<void> } | null = null;
 let unsubscribe: (() => void) | null = null;
 
 /**
@@ -16,14 +16,24 @@ const apply = async (snapshot: SchoolSnapshot): Promise<void> => {
   )
     return;
   schoolState.value = snapshot;
-  if (!snapshot.pendingClear || clearing === snapshot.pendingClear) return;
-  clearing = snapshot.pendingClear;
-  try {
-    await stopAndClearForClass(clearing);
-  } catch (error) {
+  if (!snapshot.pendingClear) return;
+  const running = clearing;
+  if (running) {
+    await running.promise;
+    const latest = schoolState.value;
+    if (latest.pendingClear && latest.pendingClear !== running.eventId) await apply(latest);
+    return;
+  }
+  const eventId = snapshot.pendingClear;
+  const task = stopAndClearForClass(eventId).catch((error) => {
     console.error("[school] 清理失败，保持播放锁定", error);
+  });
+  const operation = { eventId, promise: task };
+  clearing = operation;
+  try {
+    await task;
   } finally {
-    clearing = null;
+    if (clearing === operation) clearing = null;
   }
 };
 
@@ -34,4 +44,5 @@ export const initSchoolBridge = async (): Promise<void> => {
     void apply(snapshot);
   });
   await apply(await window.api.school.get());
+  if (clearing) await apply(schoolState.value);
 };

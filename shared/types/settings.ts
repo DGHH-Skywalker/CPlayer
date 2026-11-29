@@ -511,8 +511,19 @@ export interface SystemConfig {
   hotkeys: HotkeyConfig;
 }
 
+/** 配置保护和历史恢复状态，不包含账号凭据 */
+export interface ConfigPersistenceStatus {
+  readOnly: boolean;
+  error: string | null;
+  path: string;
+  backups: string[];
+  recoveredFrom?: string;
+}
+
 /** 配置 API */
 export interface ConfigApi {
+  /** 查询读写保护、原样备份和旧版恢复来源 */
+  persistenceStatus(): Promise<ConfigPersistenceStatus>;
   /** 获取单个配置项（点号路径，如 "player.fadeDuration"） */
   get: (keyPath: string) => Promise<unknown>;
   /** 写入单个配置项 */

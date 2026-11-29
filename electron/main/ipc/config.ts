@@ -1,3 +1,4 @@
+import { assertTrustedSender } from "./trustedSender";
 import { validateSchoolConfig } from "@shared/school/schedule";
 import type { SchoolConfig } from "@shared/types/school";
 import fs from "node:fs/promises";
@@ -157,6 +158,10 @@ export const applyConfigChange = (keyPath: string, value: unknown): void => {
 
 /** 注册配置相关 IPC */
 export const registerConfigIpc = (): void => {
+  ipcMain.handle("config:persistenceStatus", (event) => {
+    assertTrustedSender(event);
+    return store.persistenceStatus;
+  });
   ipcMain.handle("config:get", (_event, keyPath: string) => store.get(keyPath as ConfigPath));
   ipcMain.handle("config:set", (_event, keyPath: string, value: unknown) => {
     if (/^school(?:Runtime)?(?:\.|$)/.test(keyPath))

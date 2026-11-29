@@ -37,3 +37,11 @@ Core 开始前仅修改 bilikit:settings 中 module.no-login.enabled，并合并
 ## 1.4 音效与定位
 
 NoiseLimiter 在文档初始阶段、哔哩Song 拦截之前安装，播放前连接音频图。定位携带请求 ID 和主进程顺序号，旧进度不覆盖新拖动目标；底栏预留包括时间标签和完整命中区域。详见 [NoiseLimiter](noiselimiter.md)。
+
+## v1.4.2 队列后台载体
+
+普通浏览页与哔哩Song 队列项使用两个独立 WebContents。后台载体不挂主窗口，文档保留 active/visible、关闭后台节流；其用户意图与课间闸门独立于路由、搜索和主窗口状态。专用 Session 每次运行只初始化一次，避免第二个载体创建时清掉登录；后台拒绝新窗口与所有权限请求，普通浏览保留全屏白名单。
+
+两者都保留相同安全选项、固定 Core、document-start 主世界注入和 NoiseLimiter。图片及公开元数据仅通过隔离 Session 读取；只接受 B 站图片 CDN，300px 小图与原图分开。请求有取消/超时和字节上限，公开元数据缓存最多 32 项且有到期时间；清浏览数据递增缓存代次，旧请求不能填回缓存或把旧网页重新入队。
+
+Session 名称 `persist:splayer-bilibili` 故意保持不变以兼容旧登录数据，不是界面品牌。浏览数据清理先停止后台歌曲与普通媒体，销毁两载体，再清该 Session；音乐队列公开封面属于队列资料，保持保留。

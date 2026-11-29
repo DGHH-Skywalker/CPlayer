@@ -14,11 +14,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [enhanced, no-login-off, core-off]
+        mode: [enhanced, enhanced-max, no-login-off, core-off]
     env:
       CI: true
       CPLAYER_CORE_ENABLED: ${{ matrix.mode == 'core-off' && 'false' || 'true' }}
-      CPLAYER_NO_LOGIN: ${{ matrix.mode == 'enhanced' && 'true' || 'false' }}
+      CPLAYER_NO_LOGIN: ${{ (matrix.mode == 'enhanced' || matrix.mode == 'enhanced-max') && 'true' || 'false' }}
+      CPLAYER_DYNAMICS_STRENGTH: ${{ matrix.mode == 'enhanced-max' && '100' || '50' }}
       CPLAYER_TEST_ENDING: "true"
     steps:
       - uses: actions/checkout@v6

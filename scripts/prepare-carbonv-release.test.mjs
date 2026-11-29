@@ -74,6 +74,12 @@ const fixture = () => {
   writeFileSync(
     join(input, "acceptance-result.json"),
     JSON.stringify({
+      legacyConfiguration: true,
+      restartPreserved: true,
+      scheduleIndependent: true,
+      backgroundSong: true,
+      songArtwork: true,
+      scheduledBoundary: true,
       startupLazyLoading: true,
       pluginCenter: true,
       noiseLimiter: true,

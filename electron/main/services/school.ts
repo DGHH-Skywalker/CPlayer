@@ -19,14 +19,21 @@ export const initSchool = (): void => {
       now: Date.now,
       stop: (eventId) => {
         coreLog.info("校园强制停止", eventId);
-        stopPlaybackCompletely();
-        clearSchoolPresentation();
-        schoolEvents.emit("cutoff");
+        try {
+          stopPlaybackCompletely();
+        } finally {
+          try {
+            clearSchoolPresentation();
+          } finally {
+            schoolEvents.emit("cutoff");
+          }
+        }
       },
       publish: (snapshot) => {
         sendToMain("school:state", snapshot);
         schoolEvents.emit("configured");
       },
+      error: (message, error) => coreLog.error(message, error),
       persist: (snapshot) => {
         store.set("school", snapshot.config);
         store.set("schoolRuntime", {

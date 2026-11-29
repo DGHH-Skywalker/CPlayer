@@ -49,7 +49,7 @@ export interface SchoolSnapshot {
 /** 校园功能的受信 IPC 接口 */
 export interface SchoolApi {
   get(): Promise<SchoolSnapshot>;
-  configure(config: SchoolConfig): Promise<SchoolSnapshot>;
+  configure(config: SchoolConfig, options?: { recovery: true }): Promise<SchoolSnapshot>;
   endBreak(): Promise<SchoolSnapshot>;
   acknowledge(eventId: string): Promise<SchoolSnapshot>;
   onState(callback: (state: SchoolSnapshot) => void): () => void;

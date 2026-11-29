@@ -1,12 +1,13 @@
 import { CURRENT_AGREEMENT_VERSION } from "../shared/constants/agreement";
 import type { SchoolSnapshot } from "../shared/types/school";
 import type { BilibiliState } from "../shared/types/bilibili";
-interface DebugTarget {
+import { verifyBackgroundSchoolPlayback } from "./packaged-school-bilibili";
+export interface DebugTarget {
   type: string;
   url: string;
   webSocketDebuggerUrl: string;
 }
-interface DebugClient {
+export interface DebugClient {
   socket: WebSocket;
   onEvent(method: string, callback: (params: Record<string, unknown>) => void): () => void;
   send(method: string, params?: Record<string, unknown>): Promise<unknown>;
@@ -26,7 +27,7 @@ import { setTimeout as delay } from "node:timers/promises";
  * @param kind - 主应用或独立 B 站页面
  * @returns 主应用页面调试目标
  */
-const waitForPage = async (kind: "main" | "bilibili" = "main"): Promise<DebugTarget> => {
+const waitForPage = async (kind: "main" | "bilibili" | "song" = "main"): Promise<DebugTarget> => {
   for (let attempt = 0; attempt < 120; attempt++) {
     try {
       const targets = (await fetch("http://127.0.0.1:9333/json/list", {
@@ -37,7 +38,9 @@ const waitForPage = async (kind: "main" | "bilibili" = "main"): Promise<DebugTar
           target.type === "page" &&
           (kind === "main"
             ? target.url.startsWith("file:")
-            : target.url.startsWith("https://search.bilibili.com/")),
+            : kind === "song"
+              ? /^https:\/\/www\.bilibili\.com\/(?:en\/)?video\//.test(target.url)
+              : target.url.startsWith("https://search.bilibili.com/")),
       );
       if (page) return page;
     } catch {
@@ -146,12 +149,21 @@ for (const resource of [
   assert.ok((await stat(resolve("dist/win-unpacked/resources", resource))).size > 0);
 }
 
+const earlyConfiguration = JSON.parse(
+  await readFile("electron/main/store/fixtures/school-early.json", "utf8"),
+);
+const legacyDirectory = resolve("dist/SPlayer-Next/app-data/config");
+await mkdir(legacyDirectory, { recursive: true });
+await writeFile(resolve(legacyDirectory, "settings.json"), JSON.stringify(earlyConfiguration));
+const customLyricServer = "https://school.invalid/custom/%p/%s.ttml";
 const configDirectory = resolve("dist/UserData/app-data/config");
 await mkdir(configDirectory, { recursive: true });
 await writeFile(
   resolve(configDirectory, "settings.json"),
   JSON.stringify({
+    __configVersion: 2,
     system: { onboardingCompleted: true, agreedAgreementVersion: CURRENT_AGREEMENT_VERSION },
+    lyric: { amllDbServer: customLyricServer },
   }),
 );
 const logFile = await open("dist/portable-smoke.log", "w");
@@ -160,6 +172,7 @@ const appProcess = spawn(resolve("dist", portable), ["--remote-debugging-port=93
 });
 let client: DebugClient | undefined;
 let browserClient: DebugClient | undefined;
+let restartedProcess: ReturnType<typeof spawn> | undefined;
 let nativeAudio: { verified: boolean; reason?: string } = {
   verified: false,
   reason: "尚未检查输出设备",
@@ -178,6 +191,22 @@ try {
   }
   assert.ok(snapshot, "预加载校园 API 不可用");
   assert.equal(snapshot.config.enabled, false);
+  assert.deepEqual(snapshot.config.breaks, earlyConfiguration.school.breaks, "旧版周表未迁移");
+  assert.deepEqual(snapshot.config.specialDates, earlyConfiguration.school.specialDates);
+  assert.deepEqual(snapshot.config.disabledDates, earlyConfiguration.school.disabledDates);
+  assert.equal(snapshot.config.scheduleEnabled, false, "恢复旧作息不应打开当前关闭的调度");
+  const upgradedConfiguration = await evaluate<{ lyric: { amllDbServer: string } }>(
+    client,
+    "window.api.config.getAll()",
+  );
+  assert.equal(upgradedConfiguration.lyric.amllDbServer, customLyricServer);
+  const protection = await evaluate<{ recoveredFrom?: string; backups: string[] }>(
+    client,
+    "window.api.config.persistenceStatus()",
+  );
+  assert.equal(protection.recoveredFrom, resolve(legacyDirectory, "settings.json"));
+  assert.ok(protection.backups.length > 0);
+
   for (let i = 0; i < 200; i++) {
     if (
       await evaluate(
@@ -402,7 +431,7 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
     client,
     `(async () => {
     const current = await window.api.school.get();
-    const config = { ...current.config, enabled: true, scheduleEnabled: true, breaks: [], specialDates: {}, disabledDates: [] };
+    const config = { ...current.config, enabled: false, scheduleEnabled: true, breaks: [], specialDates: {}, disabledDates: [] };
     await window.api.school.configure(config);
     const playback = await window.api.player.play();
     return { state: await window.api.school.get(), playback };
@@ -571,7 +600,7 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
     client,
     `(async () => {
     const snapshot = await window.api.school.get();
-    await window.api.school.configure({...snapshot.config,enabled:true,scheduleEnabled:true,breaks:[],specialDates:{},disabledDates:[]});
+    await window.api.school.configure({...snapshot.config,enabled:false,scheduleEnabled:true,breaks:[],specialDates:{},disabledDates:[]});
     await new Promise(done=>setTimeout(done,300));
   })()`,
   );
@@ -584,6 +613,11 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
     "dist/bilibili-focus.json",
     JSON.stringify({ focus, playing, restored, routePause: true, classPause: true }, null, 2),
   );
+  const background = await verifyBackgroundSchoolPlayback(client, {
+    evaluate,
+    connect,
+    songPage: () => waitForPage("song"),
+  });
   const verdict = JSON.stringify({
     success: true,
     portable,
@@ -601,9 +635,51 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
     floatingSongButton: true,
     searchFocusPlayback: true,
     overlayClassGate: true,
+    scheduleIndependent: true,
+    legacyConfiguration: true,
+    backgroundSong: true,
+    songArtwork: true,
+    scheduledBoundary: true,
+    background,
   });
-  console.log(verdict);
-  await writeFile("dist/acceptance-result.json", verdict + "\n");
+  await evaluate(client, "window.api.window.quit()").catch(() => {});
+  client.socket.close();
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      await fetch("http://127.0.0.1:9333/json/list", { signal: AbortSignal.timeout(500) });
+    } catch {
+      break;
+    }
+    await delay(100);
+  }
+  restartedProcess = spawn(resolve("dist", portable), ["--remote-debugging-port=9333"], {
+    stdio: ["ignore", logFile.fd, logFile.fd],
+  });
+  const restartedPage = await waitForPage();
+  client = await connect(restartedPage.webSocketDebuggerUrl);
+  let restarted: SchoolSnapshot | null = null;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    restarted = await evaluate<SchoolSnapshot | null>(
+      client,
+      "window.api?.school ? window.api.school.get() : null",
+    );
+    if (restarted?.phase === "CLASS" && !restarted.pendingClear) break;
+    await delay(100);
+  }
+  assert.equal(restarted?.phase, "CLASS", "上课重启后调度未保持锁定");
+  assert.equal(restarted.config.breaks[0]?.id, "portable-boundary", "新安装/重启未保留作息");
+  const persistedSettings = JSON.parse(
+    await readFile(resolve(configDirectory, "settings.json"), "utf8"),
+  );
+  assert.equal(persistedSettings.__configVersion, 3);
+  assert.equal(persistedSettings.lyric.amllDbServer, customLyricServer);
+  assert.deepEqual(
+    JSON.parse(await readFile(resolve(legacyDirectory, "settings.json"), "utf8")),
+    earlyConfiguration,
+  );
+  const finalVerdict = JSON.stringify({ ...JSON.parse(verdict), restartPreserved: true });
+  console.log(finalVerdict);
+  await writeFile("dist/acceptance-result.json", finalVerdict + "\n");
   await evaluate(client, "window.api.window.quit()").catch(() => {});
 } catch (error) {
   await logFile.sync();
@@ -614,5 +690,7 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
   browserClient?.socket.close();
   if (appProcess.pid)
     spawnSync("taskkill", ["/PID", String(appProcess.pid), "/T", "/F"], { stdio: "ignore" });
+  if (restartedProcess?.pid)
+    spawnSync("taskkill", ["/PID", String(restartedProcess.pid), "/T", "/F"], { stdio: "ignore" });
   await logFile.close();
 }

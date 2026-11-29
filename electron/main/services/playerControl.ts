@@ -124,7 +124,11 @@ export const playerControl = {
   addToQueue: (tracks: Track[], position: "next" | "end"): void =>
     sendToMain("player:event", { type: "addToQueue", data: { tracks, position } }),
   seek,
-  setVolume: (volume: number): void => getPlayer().setVolume(volume),
+  /** 外部音量控制同时作用于当前后台网页歌曲 */
+  setVolume: (volume: number): void => {
+    getPlayer().setVolume(volume);
+    if (biliSongTransport.current) biliSongTransport.setVolume?.(volume);
+  },
   /** 当前播放进度（毫秒） */
-  getPosition: (): number => toMs(getPlayer().getPosition()),
+  getPosition: (): number => biliSongTransport.current?.position ?? toMs(getPlayer().getPosition()),
 };

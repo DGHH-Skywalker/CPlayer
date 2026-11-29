@@ -1,5 +1,3 @@
-import { sanitizeTimeRanges } from "@shared/bilibiliTimeline";
-import { randomUUID } from "node:crypto";
 import { audioEffectEvents, effectiveDynamics } from "./audioEffects";
 import { app, session, WebContentsView, clipboard } from "electron";
 import { getMainWindow } from "@main/window";
@@ -14,20 +12,34 @@ import { isBilibiliUrl, bilibiliBounds } from "./bilibiliPolicy";
 import { BilikitLoader } from "./bilikitLoader";
 import { MvAudioCoordinator } from "./mvAudioCoordinator";
 import type { BilibiliState } from "@shared/types/bilibili";
-import type { BilibiliSongEvent } from "@shared/types/bilibili";
-import type { Track } from "@shared/types/player";
-import { createBilibiliSong, parseBilibiliSong } from "@shared/bilibiliSong";
+import type { Track, PlayerState } from "@shared/types/player";
+import { parseBilibiliSong } from "@shared/bilibiliSong";
 import { biliSongTransport } from "./bilibiliSongTransport";
 import { stopPlaybackCompletely } from "@main/ipc/player";
 import { BilibiliSongButton } from "./bilibiliSongButton";
-import { BILIBILI_HOME } from "@shared/constants/bilibili";
+import { BILIBILI_HOME, BILIBILI_PARTITION } from "@shared/constants/bilibili";
 import * as nowPlaying from "./nowPlaying";
 import * as mediaService from "./media";
 
-export const BILIBILI_PARTITION = "persist:splayer-bilibili";
+export { BILIBILI_PARTITION } from "@shared/constants/bilibili";
+import { prepareBilibiliSession } from "./bilibiliSession";
+import { BilibiliSongPlayback } from "./bilibiliSongPlayback";
+import {
+  readBilibiliSongFromPage,
+  resolveBilibiliSong,
+  resolveBilibiliArtworkData,
+  clearBilibiliSongMetadataCache,
+} from "./bilibiliSongMetadata";
+let metadataRevision = 0;
 let view: WebContentsView | null = null;
 let loader: BilikitLoader | null = null;
 let temporaryDisabled = false;
+/** 脚本设置独立于页面导航，普通配置保存不能重置后台歌曲 */
+const songScriptKey = (): string => {
+  const config = store.get("school.bilibili");
+  return JSON.stringify([config.coreEnabled && !temporaryDisabled, config.noLogin]);
+};
+let lastSongScriptKey = songScriptKey();
 let visible = false;
 let occluded = false;
 let locked = false;
@@ -40,14 +52,10 @@ let removeWindowListeners: (() => void) | null = null;
 let visibilityGeneration = 0;
 let error: string | null = null;
 let mediaPlaying = false;
-let songGeneration = -1;
-let songRequest: string | null = null;
-let songWantsPlay = false;
-let currentSeekId: string | undefined;
-let currentSeekOrder = 0;
 let cutoffMuted = false;
 let audioMuteRequested = true;
 let songButton: BilibiliSongButton | null = null;
+let lastSongState = "";
 
 /**
  * 所有解除静音请求均检查主文档保护，CDP 失败不能退回未限制原声
@@ -122,7 +130,25 @@ const updateSongButton = (): void => {
     songButton = new BilibiliSongButton(main, () => {
       try {
         if (!visible || occluded || locked || !schoolAllowsPlayback()) return;
-        sendToMain("bilibili:request", { track: currentBilibiliSong() });
+        const source = view;
+        const generation = visibilityGeneration;
+        void currentBilibiliSong()
+          .then((track) => {
+            if (
+              source !== view ||
+              generation !== visibilityGeneration ||
+              !visible ||
+              occluded ||
+              locked ||
+              !schoolAllowsPlayback()
+            )
+              return;
+            sendToMain("bilibili:request", { track });
+          })
+          .catch((error) => {
+            if (source === view && generation === visibilityGeneration && !locked)
+              sendToMain("bilibili:request", { error: String(error) });
+          });
       } catch (error) {
         sendToMain("bilibili:request", { error: String(error) });
       }
@@ -141,195 +167,109 @@ const updateSongButton = (): void => {
   );
 };
 
-/**
- * 接收当前队列项的有限媒体状态，拒绝旧文档、重复结束和上课后的回调
- * @param input - 非特权页面报告
- */
-const reportSong = (input: unknown): void => {
-  const active = biliSongTransport.current;
-  if (!active || !input || typeof input !== "object") return;
-  const event = input as BilibiliSongEvent;
-  const terminal = ["ended", "error", "stopped"].includes(event.state);
-  if (
-    event.token !== active.token ||
-    (!terminal && currentSeekId !== undefined && event.seekId !== currentSeekId) ||
-    active.state === "ended" ||
-    active.state === "stopped" ||
-    active.state === "error" ||
-    !["playing", "paused", "loading", "ended", "error", "stopped"].includes(event.state) ||
-    !Number.isFinite(event.position) ||
-    !Number.isFinite(event.duration)
-  )
-    return;
-  if (!schoolAllowsPlayback() || songGeneration !== getSchoolScheduler().get().generation) {
-    void controlBilibiliSong("stop", active.token);
-    return;
-  }
-  const next = {
-    ...active,
-    state: event.state,
-    position: Math.max(0, event.position),
-    duration: Math.max(0, event.duration),
-    seekId: currentSeekId,
-    seekOrder: currentSeekOrder,
-    seekPhase: ["seeking", "seeked", "failed"].includes(event.seekPhase ?? "")
-      ? event.seekPhase
-      : undefined,
-    buffering: event.buffering === true,
-    paused: event.paused === true,
-    buffered: sanitizeTimeRanges(event.buffered, Math.max(0, event.duration)),
-    seekable: sanitizeTimeRanges(event.seekable, Math.max(0, event.duration)),
-  };
-  biliSongTransport.current = event.state === "stopped" ? null : next;
-  if (
-    event.state === "loading" &&
-    event.reason === "metadata" &&
-    !event.seekPhase &&
-    songWantsPlay &&
-    visible &&
-    getMainWindow()?.isVisible() &&
-    !getMainWindow()?.isMinimized()
-  )
-    void controlBilibiliSong("play", active.token).catch((error) =>
-      coreLog.warn("哔哩Song 播放器重建后恢复失败", error),
-    );
-  // 片尾或进程退出可能早于在途定位执行，终态仍必须收尾并保持静音
-  if (terminal) {
-    applyAudioMute(true);
-  }
-  sendToMain("bilibili:song", next);
-  nowPlaying.onPlayStateChange(event.state === "playing" ? "playing" : "paused");
-  nowPlaying.onPosition(next.position, event.state === "playing");
-  mediaService.setPlayState({ status: event.state === "playing" ? "Playing" : "Paused" });
-  mediaService.setTimeline({ currentMs: next.position, totalMs: next.duration });
-};
+/** 独立音频载体与普通浏览器共享 Session，始终由队列和校园闸门控制 */
+const songPlayer = new BilibiliSongPlayback({
+  allowed: schoolAllowsPlayback,
+  generation: () => getSchoolScheduler().get().generation,
+  config: () => store.get("school.bilibili"),
+  temporaryDisabled: () => temporaryDisabled,
+  beforeStart: () => {
+    stopPlaybackCompletely();
+    coordinator.invalidate();
+    const parallel = store.get("school.bilibili.audioPolicy") === "parallel";
+    applyAudioMute(!parallel);
+    if (!parallel) void pauseMedia();
+  },
+  volume: () => getPlayer().getVolume(),
+  speed: () => getPlayer().getSpeed(),
+  metadata: resolveBilibiliSong,
+  onMetadata: (track, token, signal) => {
+    if (signal.aborted || !schoolAllowsPlayback()) return;
+    const revision = ++metadataRevision;
+    sendToMain("bilibili:song-metadata", {
+      token,
+      generation: getSchoolScheduler().get().generation,
+      track,
+    });
+    const metadata = {
+      title: track.title,
+      artists: track.artists.map((artist) => artist.name),
+      album: track.album?.name ?? "",
+      durationMs: track.duration,
+      coverUrl: track.cover,
+    };
+    mediaService.setMetadata(metadata);
+    void resolveBilibiliArtworkData(track, signal).then((coverData) => {
+      if (
+        !coverData ||
+        revision !== metadataRevision ||
+        signal.aborted ||
+        songPlayer.current?.token !== token ||
+        !schoolAllowsPlayback()
+      )
+        return;
+      mediaService.setMetadata({ ...metadata, coverData });
+    });
+  },
+  emit: (event) => {
+    biliSongTransport.current = event.state === "stopped" ? null : event;
+    const stateKey = `${event.token}/${event.state}/${event.seekId ?? ""}/${event.seekPhase ?? ""}/${event.buffering ?? false}`;
+    const main = getMainWindow();
+    if (stateKey !== lastSongState || (main?.isVisible() && !main.isMinimized()))
+      sendToMain("bilibili:song", event);
+    lastSongState = stateKey;
+    const playbackState: PlayerState =
+      event.state === "ended" || event.state === "error" ? "stopped" : event.state;
+    nowPlaying.onPlayStateChange(playbackState);
+    nowPlaying.onPosition(event.position, event.state === "playing");
+    mediaService.setPlayState({ status: playbackState === "playing" ? "Playing" : "Paused" });
+    mediaService.setTimeline({ currentMs: event.position, totalMs: event.duration });
+  },
+});
 
-/** 读取当前页面作为特殊曲目，只接受规范视频页 */
-export const currentBilibiliSong = (): Track => {
+/** 读取浏览页面为独立曲目，补齐封面和公开元数据 */
+export const currentBilibiliSong = async (): Promise<Track> => {
   if (!store.get("school.bilibili.biliSongEnabled")) throw new Error("请先启用实验性哔哩Song");
   if (!view) throw new Error("请先打开 B 站视频页");
-  return createBilibiliSong(view.webContents.getURL(), view.webContents.getTitle());
+  return readBilibiliSongFromPage(view.webContents);
 };
 
 /**
- * 以独立操作标识播放一个网页队列项
- * @param track - 轻量网页曲目
- * @param token - 前端播放代次
- * @param autoPlay - 是否自动开始
+ * 后台启动队列拥有的单个视频，不导航或修改普通浏览页面
+ * @param track - 规范化网页曲目
+ * @param token - 当前队列任务标识
+ * @param autoPlay - 是否立即开始
  */
 export const playBilibiliSong = async (
   track: Track,
   token: string,
   autoPlay: boolean,
 ): Promise<void> => {
-  if (
-    locked ||
-    !store.get("school.bilibili.enabled") ||
-    !store.get("school.bilibili.biliSongEnabled") ||
-    !schoolAllowsPlayback()
-  )
-    throw new Error("当前不允许播放哔哩Song");
-  const song = createBilibiliSong(track.bilibili?.url ?? "", track.title);
-  if (
-    track.source !== "bilibili" ||
-    track.id !== song.id ||
-    typeof token !== "string" ||
-    token.length > 100
-  )
-    throw new Error("哔哩Song 参数无效");
-  songRequest = token;
-  currentSeekId = undefined;
-  currentSeekOrder = 0;
-  songWantsPlay = autoPlay;
-  await create();
-  if (songRequest !== token || !schoolAllowsPlayback()) return;
-  stopPlaybackCompletely();
-  coordinator.invalidate();
-  songGeneration = getSchoolScheduler().get().generation;
-  biliSongTransport.current = {
-    token,
-    trackId: song.id,
-    state: "loading",
-    position: 0,
-    duration: 0,
-  };
-  mediaService.setMetadata({ title: song.title, artists: ["哔哩Song"], album: "", durationMs: 0 });
-  const config = store.get("school.bilibili");
-  await loader!.install(config.coreEnabled && !temporaryDisabled, config.noLogin, {
-    token,
-    url: song.bilibili!.url,
-    autoPlay,
-  });
-  if (biliSongTransport.current?.token !== token || !schoolAllowsPlayback()) return;
-  applyAudioMute(false);
-  try {
-    await view!.webContents.loadURL(song.bilibili!.url);
-  } catch (error) {
-    if (
-      (error as { code?: string }).code !== "ERR_ABORTED" ||
-      !view ||
-      parseBilibiliSong(view.webContents.getURL()).id !== song.id
-    )
-      throw error;
-  }
-  if (songWantsPlay && biliSongTransport.current?.token === token)
-    await controlBilibiliSong("play", token);
+  if (locked) throw new Error("正在清理浏览器数据");
+  await songPlayer.play(track, token, autoPlay);
 };
 
 /**
- * 控制当前网页队列项，停止先同步静音再暂停页面
- * @param command - 播放、暂停、停止或定位
- * @param token - 必须匹配当前操作
+ * 转发独立后台载体的播放和精确定位操作
+ * @param command - 有限媒体控制命令
+ * @param token - 当前队列任务标识
  * @param position - 毫秒进度
+ * @param seekId - 定位握手标识
  */
-export const controlBilibiliSong = async (
+export const controlBilibiliSong = (
   command: "play" | "pause" | "stop" | "seek" | "inspect",
   token: string,
   position?: number,
   seekId?: string,
-): Promise<{ seekId?: string; seekOrder?: number } | void> => {
-  const active = biliSongTransport.current;
-  if (command === "stop" && songRequest === token) songRequest = null;
-  if (!active || active.token !== token) return;
-  if (!["play", "pause", "stop", "seek", "inspect"].includes(command))
-    throw new Error("无效网页播放操作");
-  if (command === "play" || command === "pause" || command === "stop")
-    songWantsPlay = command === "play";
-  if (
-    command !== "stop" &&
-    (!schoolAllowsPlayback() || songGeneration !== getSchoolScheduler().get().generation)
-  )
-    throw new Error("校园播放已锁定");
-  if (command === "seek" && (!Number.isFinite(position) || position! < 0))
-    throw new Error("进度无效");
-  if (command === "seek") {
-    if (seekId !== undefined && (typeof seekId !== "string" || seekId.length > 64 || !seekId))
-      throw new Error("定位请求无效");
-    currentSeekId = seekId ?? randomUUID();
-    currentSeekOrder++;
-  }
-  if (command === "inspect" && seekId !== currentSeekId) return;
-  if (command === "stop") {
-    currentSeekId = undefined;
-    applyAudioMute(true);
-    biliSongTransport.current = null;
-    sendToMain("bilibili:song", { ...active, state: "stopped" });
-  }
-  const operationSeekId = currentSeekId;
-  const operationSeekOrder = currentSeekOrder;
-  await view?.webContents
-    .executeJavaScript(
-      `window.__carbonvSongControl?.(${JSON.stringify(command)}, ${JSON.stringify(position ?? 0)}, ${JSON.stringify(token)}, ${JSON.stringify(operationSeekId ?? "")})`,
-      true,
-    )
-    .catch(() => {});
-  return { seekId: operationSeekId, seekOrder: operationSeekOrder };
-};
+): Promise<{ seekId?: string; seekOrder?: number } | void> =>
+  songPlayer.control(command, token, position, seekId);
 
 biliSongTransport.control = async (command, position) => {
-  if (biliSongTransport.current)
-    await controlBilibiliSong(command, biliSongTransport.current.token, position);
+  const current = songPlayer.current;
+  if (current) await songPlayer.control(command, current.token, position);
 };
+biliSongTransport.setVolume = (volume) => songPlayer.setVolume(volume);
+biliSongTransport.setSpeed = (speed) => songPlayer.setSpeed(speed);
 
 /** 暂停当前文档所有媒体，只在隐藏、上课和销毁时执行 */
 const pauseMedia = async (): Promise<void> => {
@@ -384,11 +324,7 @@ const create = async (): Promise<void> => {
   creating = (async () => {
     const main = getMainWindow();
     if (!main) throw new Error("主窗口尚未就绪");
-    const dedicated = session.fromPartition(BILIBILI_PARTITION);
-    dedicated.setPermissionRequestHandler((_wc, permission, callback) =>
-      callback(permission === "fullscreen"),
-    );
-    dedicated.setPermissionCheckHandler((_wc, permission) => permission === "fullscreen");
+    const dedicated = await prepareBilibiliSession(store.get("school.bilibili.retainLogin"));
     view = new WebContentsView({
       webPreferences: {
         session: dedicated,
@@ -413,9 +349,7 @@ const create = async (): Promise<void> => {
     const onHidden = (): void => {
       wc.setBackgroundThrottling(true);
       updateSongButton();
-      if (biliSongTransport.current)
-        void controlBilibiliSong("pause", biliSongTransport.current.token);
-      else void pauseMedia();
+      void pauseMedia();
     };
     /** 窗口恢复时重算原生画面，只调整显示而不主动恢复播放 */
     const onShown = (): void => {
@@ -437,7 +371,6 @@ const create = async (): Promise<void> => {
     };
     view.setVisible(false);
     wc.setWindowOpenHandler(({ url }) => {
-      if (biliSongTransport.current) return { action: "deny" };
       if (isBilibiliUrl(url))
         void wc.loadURL(url).catch((e) => {
           error = String(e);
@@ -450,21 +383,6 @@ const create = async (): Promise<void> => {
       return { action: "deny" };
     });
     wc.on("will-navigate", (event, url) => {
-      if (biliSongTransport.current) {
-        try {
-          if (
-            biliSongTransport.current.state === "loading" &&
-            parseBilibiliSong(url).id === biliSongTransport.current.trackId
-          )
-            return;
-        } catch {
-          /* 非视频地址保持拦截 */
-        }
-        event.preventDefault();
-        error = "哔哩Song 播放中，请通过应用队列切歌";
-        publish();
-        return;
-      }
       if (!isBilibiliUrl(url)) {
         event.preventDefault();
         error = "已阻止非 B 站导航";
@@ -472,20 +390,6 @@ const create = async (): Promise<void> => {
       }
     });
     wc.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
-      if (isMainFrame && biliSongTransport.current) {
-        let same = false;
-        try {
-          same =
-            biliSongTransport.current.state === "loading" &&
-            parseBilibiliSong(url).id === biliSongTransport.current.trackId;
-        } catch {
-          /* 非视频地址保持拦截 */
-        }
-        if (!same) {
-          event.preventDefault();
-          return;
-        }
-      }
       if (isMainFrame && !isBilibiliUrl(url)) {
         event.preventDefault();
         error = "已阻止外部重定向";
@@ -512,7 +416,6 @@ const create = async (): Promise<void> => {
     });
     wc.on("render-process-gone", (_event, details) => {
       error = `网页进程退出: ${details.reason}，可重新初始化`;
-      if (biliSongTransport.current) reportSong({ ...biliSongTransport.current, state: "error" });
       coordinator.invalidate();
       mediaPlaying = false;
       publish();
@@ -540,7 +443,7 @@ const create = async (): Promise<void> => {
       (playing) => {
         void reportMedia(playing);
       },
-      reportSong,
+      () => {},
       (protectedAudio) => {
         if (view?.webContents !== wc) return;
         if (!protectedAudio) coordinator.invalidate();
@@ -549,7 +452,6 @@ const create = async (): Promise<void> => {
       },
     );
     const config = store.get("school.bilibili");
-    if (!config.retainLogin) await dedicated.clearData();
     await loader.install(config.coreEnabled && !temporaryDisabled, config.noLogin);
     void wc.loadURL(BILIBILI_HOME).catch((e) => {
       error = String(e);
@@ -584,22 +486,17 @@ const reportMedia = async (playing: boolean): Promise<void> => {
     return;
   }
   if (schoolAllowsPlayback()) cutoffMuted = false;
-  if (biliSongTransport.current) {
-    if (playing && (!visible || !getMainWindow()?.isVisible() || getMainWindow()?.isMinimized()))
-      await controlBilibiliSong("pause", biliSongTransport.current.token);
-    publish();
-    return;
-  }
-  if (
-    playing &&
-    (!visible ||
-      !getMainWindow()?.isVisible() ||
-      getMainWindow()?.isMinimized() ||
-      (store.get("school.bilibili.pauseOnClass") && !schoolAllowsPlayback()))
-  ) {
+  if (playing && (!visible || !getMainWindow()?.isVisible() || getMainWindow()?.isMinimized())) {
     coordinator.invalidate();
     await pauseMedia();
     mediaPlaying = false;
+    publish();
+    return;
+  }
+  if (biliSongTransport.current) {
+    applyAudioMute(store.get("school.bilibili.audioPolicy") !== "parallel");
+    publish();
+    return;
   } else {
     await coordinator
       .update(playing, store.get("school.bilibili.audioPolicy"))
@@ -611,10 +508,9 @@ const reportMedia = async (playing: boolean): Promise<void> => {
 /** 上课时作废所有 MV 自动恢复任务，按配置暂停网页 */
 export const onSchoolCutoff = (): void => {
   cutoffMuted = !!biliSongTransport.current || store.get("school.bilibili.pauseOnClass");
-  songRequest = null;
   coordinator.invalidate();
   updateSongButton();
-  if (biliSongTransport.current) void controlBilibiliSong("stop", biliSongTransport.current.token);
+  songPlayer.stop();
   if (store.get("school.bilibili.pauseOnClass")) {
     applyAudioMute(true);
     void pauseMedia();
@@ -625,7 +521,6 @@ export const onSchoolCutoff = (): void => {
 const destroy = (): void => {
   songButton?.dispose();
   songButton = null;
-  if (biliSongTransport.current) void controlBilibiliSong("stop", biliSongTransport.current.token);
   visibilityGeneration++;
   htmlFullscreen = false;
   removeWindowListeners?.();
@@ -651,13 +546,17 @@ export const syncBilibiliConfig = async (): Promise<void> => {
   const key = JSON.stringify(config);
   if (key === lastConfig) return;
   lastConfig = key;
+  const scriptKey = songScriptKey();
+  if (scriptKey !== lastSongScriptKey) songPlayer.stop();
+  lastSongScriptKey = scriptKey;
   if (!config.enabled) {
+    songPlayer.stop();
     destroy();
     publish();
     return;
   }
+  if (!config.biliSongEnabled) songPlayer.stop();
   if (!view || !loader) return;
-  if (biliSongTransport.current) await controlBilibiliSong("stop", biliSongTransport.current.token);
   coordinator.invalidate();
   applyAudioMute(config.audioPolicy === "muted");
   await loader.install(config.coreEnabled && !temporaryDisabled, config.noLogin);
@@ -677,6 +576,8 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
     locked = true;
     try {
       await creating?.catch(() => {});
+      songPlayer.stop();
+      clearBilibiliSongMetadataCache();
       await pauseMedia();
       destroy();
       const dedicated = session.fromPartition(BILIBILI_PARTITION);
@@ -716,22 +617,18 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
     view?.webContents.setBackgroundThrottling(true);
     updateSongButton();
     await pauseMedia();
-    if (biliSongTransport.current)
-      await controlBilibiliSong("pause", biliSongTransport.current.token);
     publish();
     return getBilibiliState();
   }
   if (!store.get("school.bilibili.enabled")) throw new Error("B 站浏览器已停用");
   if (command === "disable-core") temporaryDisabled = true;
   if (command === "restore-core") temporaryDisabled = false;
+  const scriptKey = songScriptKey();
+  if (scriptKey !== lastSongScriptKey) songPlayer.stop();
+  lastSongScriptKey = scriptKey;
   const visibilityToken = visibilityGeneration;
   await create();
   const wc = view!.webContents;
-  if (
-    biliSongTransport.current &&
-    ["navigate", "back", "forward", "reload", "disable-core", "restore-core"].includes(command)
-  )
-    await controlBilibiliSong("stop", biliSongTransport.current.token);
   switch (command) {
     case "show":
     case "occlude":
@@ -801,16 +698,21 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
 };
 
 audioEffectEvents.on("changed", () => {
+  void songPlayer
+    .updateAudioEffects()
+    .catch((error) => coreLog.warn("后台歌曲音效同步失败", error));
   applyAudioMute(audioMuteRequested);
   void loader?.updateAudioEffects().catch((error) => coreLog.warn("浏览器音效同步失败", error));
 });
 
 schoolEvents.on("cutoff", onSchoolCutoff);
 schoolEvents.on("configured", () => {
+  songPlayer.reconcileSchoolState();
   void syncBilibiliConfig().catch((e) => coreLog.warn("浏览器配置同步失败", e));
 });
 
 app.once("before-quit", () => {
+  songPlayer.stop();
   destroy();
   if (!store.get("school.bilibili.retainLogin"))
     void session.fromPartition(BILIBILI_PARTITION).clearData();

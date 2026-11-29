@@ -39,10 +39,42 @@ export const createBilibiliSong = (url: string, title: string): Track => {
     bilibili: { url: parsed.url },
     title:
       title
-        .replace(/_哔哩哔哩_bilibili$/, "")
+        .replace(/[_-]哔哩哔哩[_\s-]*bilibili$/i, "")
         .trim()
         .slice(0, 300) || "哔哩Song",
     artists: [{ name: "哔哩Song · 实验性" }],
     duration: 0,
   };
+};
+
+/**
+ * 只接受 B 站图片 CDN，将缩略图与原图分开用于封面与大图
+ * @param input - 公开元数据中的图片地址
+ * @returns 安全的 300 像素封面与原图地址
+ */
+export const bilibiliArtwork = (
+  input: unknown,
+): { cover: string; coverOriginal: string } | null => {
+  if (typeof input !== "string" || input.length > 4096) return null;
+  try {
+    const url = new URL(input.startsWith("//") ? `https:${input}` : input);
+    if (
+      !["https:", "http:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.port ||
+      !["hdslb.com", "biliimg.com"].some(
+        (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`),
+      )
+    )
+      return null;
+    url.protocol = "https:";
+    url.hash = "";
+    url.pathname = url.pathname.split("@")[0];
+    const coverOriginal = url.toString();
+    url.pathname += "@300w_300h_1c.jpg";
+    return { cover: url.toString(), coverOriginal };
+  } catch {
+    return null;
+  }
 };

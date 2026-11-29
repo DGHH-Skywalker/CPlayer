@@ -18,6 +18,13 @@ export interface BilibiliSongEvent {
   error?: string;
 }
 
+/** 主进程取得的公开曲目信息，只能回写所属播放代次 */
+export interface BilibiliSongMetadataEvent {
+  token: string;
+  generation: number;
+  track: Track;
+}
+
 /** B 站独立视图状态 */
 export interface BilibiliState {
   url: string;
@@ -50,6 +57,7 @@ export interface BilibiliApi {
     seekId?: string,
   ): Promise<{ seekId?: string; seekOrder?: number } | void>;
   onSong(callback: (event: BilibiliSongEvent) => void): () => void;
+  onSongMetadata(callback: (event: BilibiliSongMetadataEvent) => void): () => void;
   command(command: string, value?: unknown): Promise<BilibiliState>;
   onState(callback: (state: BilibiliState) => void): () => void;
 }

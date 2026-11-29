@@ -28,3 +28,9 @@ Cplayer 在 DGHH-Skywalker/CPlayer 上扩展，原始 Cplayer AGPL-3.0 许可和
 ## 插件与实时音频扩展
 
 API 6 沿用独立插件宿主和声明式 UI，主进程仲裁权限与音效组合。原生输出与浏览器 AudioWorklet 使用同一 Rust DSP，校园闸门仍位于最终播放入口。[插件中心](plugins/center.md) · [NoiseLimiter](noiselimiter.md)
+
+## v1.4.2 集成
+
+`BilibiliSongPlayback` 管理单个队列拥有的后台文档，普通 `bilibiliBrowser` 只管理浏览画面和悬浮按钮；共享 Session 初始化集中在 `bilibiliSession`。`bilibiliSongMetadata` 负责受控公开资料与图片读取，前端单独按 token/generation 回写现有队列与当前曲目。新设置组件继续异步加载，无播放时不创建后台网页。
+
+校园调度由 scheduleEnabled 独立控制，停止动作先于持久化；配置存储通过原字节备份、版本迁移、有效目标优先和明确恢复控制读写。UI复用项目组件，`STimePicker` / `SDatePicker` 只编辑草稿并在确认后发出值。

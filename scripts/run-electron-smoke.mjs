@@ -4,17 +4,21 @@ import { unlinkSync } from "node:fs";
 import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 const { build } = createRequire(require.resolve("tsx/package.json"))("esbuild");
-const output = resolve(".electron-browser-test.cjs");
 const live = process.argv.includes("--live");
 const failsafe = process.argv.includes("--failsafe");
+const background = process.argv.includes("--background");
+const mode = background ? "background" : failsafe ? "failsafe" : live ? "live" : "browser";
+const output = resolve(`.electron-${mode}-test.cjs`);
 try {
   await build({
     entryPoints: [
-      failsafe
-        ? "scripts/test-noiselimiter-failsafe.ts"
-        : live
-          ? "scripts/test-bilibili-live.ts"
-          : "scripts/test-bilibili-electron.ts",
+      background
+        ? "scripts/test-bilibili-background.ts"
+        : failsafe
+          ? "scripts/test-noiselimiter-failsafe.ts"
+          : live
+            ? "scripts/test-bilibili-live.ts"
+            : "scripts/test-bilibili-electron.ts",
     ],
     outfile: output,
     bundle: true,

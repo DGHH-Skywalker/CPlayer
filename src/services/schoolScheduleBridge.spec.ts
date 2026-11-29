@@ -78,3 +78,63 @@ describe("调度快照代次", () => {
     expect(schoolState.value.phase).toBe("CLASS");
   });
 });
+
+it("清理中收到新截止事件串行合并，同一事件重复投递只清一次", async () => {
+  const base: SchoolSnapshot = {
+    ...schoolState.value,
+    config: { ...defaultSchoolConfig, enabled: false, scheduleEnabled: true },
+    phase: "CLASS",
+    generation: 100,
+    pendingClear: "first",
+    lastCleared: null,
+  };
+  schoolState.value = { ...base, generation: 99, pendingClear: null };
+  let receive!: (state: SchoolSnapshot) => void;
+  let firstDone!: () => void;
+  let secondDone!: () => void;
+  cleanup.mockClear();
+  cleanup.mockImplementation(
+    (id: string) =>
+      new Promise<void>((done) => {
+        const finish = () => {
+          if (schoolState.value.pendingClear === id)
+            schoolState.value = { ...schoolState.value, pendingClear: null, lastCleared: id };
+          done();
+        };
+        if (id === "first") firstDone = finish;
+        else secondDone = finish;
+      }),
+  );
+  Object.assign(window, {
+    api: {
+      school: {
+        get: async () => base,
+        onState: (callback: typeof receive) => {
+          receive = callback;
+          return () => {};
+        },
+      },
+    },
+  });
+  const initialization = initSchoolBridge();
+  await flushPromises();
+  const newer = { ...base, generation: 101, pendingClear: "second" };
+  receive(newer);
+  receive(newer);
+  expect(schoolState.value.generation).toBe(101);
+  expect(cleanup).toHaveBeenCalledTimes(1);
+  firstDone();
+  await flushPromises();
+  expect(cleanup.mock.calls.map(([id]) => id)).toEqual(["first", "second"]);
+  let initialized = false;
+  void initialization.then(() => {
+    initialized = true;
+  });
+  await flushPromises();
+  expect(initialized).toBe(false);
+  secondDone();
+  await initialization;
+  await flushPromises();
+  expect(cleanup).toHaveBeenCalledTimes(2);
+  expect(schoolState.value.lastCleared).toBe("second");
+});

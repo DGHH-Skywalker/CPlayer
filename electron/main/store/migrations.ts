@@ -1,3 +1,4 @@
+import { validateSchoolConfig } from "@shared/school/schedule";
 import type { SystemConfig } from "@shared/types/settings";
 
 export interface Migration {
@@ -26,6 +27,13 @@ export const migrations: Migration[] = [
       if (data.lyric.amllDbServer === "https://amlldb.bikonoo.com/%p/%s.ttml") {
         data.lyric.amllDbServer = "";
       }
+    },
+  },
+  {
+    // 旧品牌配置恢复与校园字段补全共用版本标记，避免重启再次恢复旧表
+    version: 3,
+    migrate: (data) => {
+      data.school = structuredClone(validateSchoolConfig(data.school));
     },
   },
 ];

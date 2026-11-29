@@ -257,3 +257,15 @@ B 站测试结果更新了前文早期“未输出解码帧”的记录：当前
 相同 Electron 44.10.1 窗口/Core/悬浮按钮与循环正弦媒体、默认 50 强度，启动 60 秒采样，总工作集：v1.4.0 为 596648 KiB，新版为 598068 KiB，增加 1420 KiB（约 1.4 MiB）；两次均确认媒体未暂停、未结束、音效图 running。此为 Linux 受控活动 DSP 样本，不代表 Windows 全应用或最大媒体数量占用；首次被其他测试窗口遮挡而暂停的样本未用于比较。
 
 v1.4.1 最终发行：[45808171867](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/45808171867) 全成功，源码 `68c6631117fd5c6d05da6da4d4baf19006de0590`。正式 Windows 原生音频回归 127 项通过、4 项忽略（3 项需本机 FFmpeg 生成样本、1 项需独占端点），便携版最高动态强度/ZIP 安装恢复/底栏/CLASS 闸门通过。8 附件和两个大陆代理 EXE 均完整下载、摘要核验通过，位置 `dist/release-v1.4.1/`，校验报告 `verification-result.json` 与 `mirror-verification.json`。Windows runner 没有音频端点，仍记录 `nativeAudio.verified=false`。实体设备试听和睡眠不因 CI 成功而视为已验证。
+
+## v1.4.2 集成验证（2026-11-29）
+
+本地全量：116 文件 / 829 项 Web、53 项 Node、11 项 Rust DSP/适配器、7 项发布工具与固定资源测试通过；Node/Web 类型、ESLint、文档及 Electron/Vue 生产编译通过。新增学校/配置迁移定向 73 项、设置 UI 15 项、元数据 11 项在此全量中覆盖，后续请求会话调整另外运行元数据回归。
+
+真实 Electron 44.10.1 三个夹具（浏览隔离/定位、资源故障、独立后台）通过。后台夹具覆盖搜索、导航、hide、minimize调用、暂停定位、站点音量/静音偏好覆写、保护故障不解除静音、配置代次续接、唯一片尾与上课销毁；Linux dummy 没有窗口管理器时 isMinimized=false，不将该项视为真实 Windows 最小化验收。
+
+匿名实际 B 站页面已解码 1920×1080，公开封面成功下载 26908 字节，真实图片解码为 300×300 JPEG，音效图 active/running、失焦继续播放、片尾一次 ended 并暂停。实际测试发现并修正了主进程 Session.fetch 手工 Referer 被 Chromium 取消的问题，图片成功以真实网络和字节解码为准。
+
+先前独立后台真实样本另覆盖 Core+no-login 的 1920×1080 与 Core关闭的 /en/ 页面 640×360：0尺寸detached视图正常播放，main.hide后时钟继续，上课gate关闭后current=null。正式 Windows 版本仍必须通过打包后的迁移、封面、实际分钟边界与重启流程，不能用这些本地夹具替代最终包验收。
+
+设置 UI 已在真实生产 Electron 窗口查看：项目风格的卡片、开关与两列时间弹层，无系统type=time/select面板。保留小时/分钟直接编辑、滚轮和确认/取消；截图记录在开发工作区，不作为声学或账号验收证据。

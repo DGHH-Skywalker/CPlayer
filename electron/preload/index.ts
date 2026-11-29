@@ -84,6 +84,12 @@ const api = {
       position?: number,
       seekId?: string,
     ) => ipcRenderer.invoke("bilibili:control-song", command, token, position, seekId),
+    onSongMetadata: (
+      callback: (event: import("@shared/types/bilibili").BilibiliSongMetadataEvent) => void,
+    ) => {
+      ipcRenderer.removeAllListeners("bilibili:song-metadata");
+      return subscribe("bilibili:song-metadata", callback);
+    },
     onSong: (callback: (event: import("@shared/types/bilibili").BilibiliSongEvent) => void) => {
       ipcRenderer.removeAllListeners("bilibili:song");
       return subscribe("bilibili:song", callback);
@@ -97,8 +103,10 @@ const api = {
   } satisfies import("@shared/types/bilibili").BilibiliApi,
   school: {
     get: () => ipcRenderer.invoke("school:get"),
-    configure: (config: import("@shared/types/school").SchoolConfig) =>
-      ipcRenderer.invoke("school:configure", config),
+    configure: (
+      config: import("@shared/types/school").SchoolConfig,
+      options?: { recovery: true },
+    ) => ipcRenderer.invoke("school:configure", config, options),
     endBreak: () => ipcRenderer.invoke("school:endBreak"),
     acknowledge: (id: string) => ipcRenderer.invoke("school:acknowledge", id),
     onState: (callback: (snapshot: import("@shared/types/school").SchoolSnapshot) => void) => {
@@ -132,6 +140,7 @@ const api = {
     },
   },
   config: {
+    persistenceStatus: () => ipcRenderer.invoke("config:persistenceStatus"),
     get: (keyPath: string) => ipcRenderer.invoke("config:get", keyPath),
     set: (keyPath: string, value: unknown) => ipcRenderer.invoke("config:set", keyPath, value),
     getAll: () => ipcRenderer.invoke("config:getAll"),

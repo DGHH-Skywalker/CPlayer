@@ -1,5 +1,6 @@
 import type { SchoolConfig, SchoolSnapshot } from "../../../shared/types/school";
 import { resolveSchedule, validateSchoolConfig } from "../../../shared/school/schedule";
+import { randomUUID } from "node:crypto";
 
 /** 可注入时钟和副作用，真实定时器与测试共用同一状态机 */
 export interface SchoolSchedulerHooks {
@@ -7,6 +8,7 @@ export interface SchoolSchedulerHooks {
   stop(eventId: string): void;
   publish(snapshot: SchoolSnapshot): void;
   persist(snapshot: SchoolSnapshot): void;
+  error?(message: string, error: unknown): void;
 }
 
 /** 主进程绝对时间调度器，待清理事件确认前保持播放锁定 */
@@ -15,7 +17,6 @@ export class SchoolScheduler {
   private checkTimer: ReturnType<typeof setInterval> | null = null;
   private snapshot: SchoolSnapshot;
   private endedActive: string | null = null;
-  private serial = 0;
   private ticking = false;
 
   /**
@@ -32,7 +33,7 @@ export class SchoolScheduler {
     this.snapshot = {
       config: structuredClone(validateSchoolConfig(config)),
       phase: "DISABLED",
-      generation,
+      generation: Number.isSafeInteger(generation) && generation >= 0 ? generation : 0,
       activeId: null,
       activeName: null,
       endAt: null,
@@ -41,7 +42,7 @@ export class SchoolScheduler {
       pendingClear: null,
       lastCleared: null,
     };
-    if (config.enabled) this.cutoff("startup");
+    if (config.enabled || config.scheduleEnabled) this.cutoff("startup");
     this.tick();
   }
 
@@ -77,7 +78,7 @@ export class SchoolScheduler {
     const wasScheduled = this.snapshot.config.scheduleEnabled;
     this.snapshot.generation++;
     this.snapshot.config = structuredClone(config);
-    if (config.enabled && (!wasEnabled || (config.scheduleEnabled && !wasScheduled)))
+    if ((config.enabled && !wasEnabled) || (config.scheduleEnabled && !wasScheduled))
       this.cutoff("enable");
     this.tick();
     this.hooks.persist(this.snapshot);
@@ -94,14 +95,14 @@ export class SchoolScheduler {
   }
 
   /**
-   * 接受渲染端确认，迟到事件不能解除新事件锁定
+   * 确认记录落盘后才解除待清理锁，写入失败和迟到确认不能放开播放
    * @param eventId - 已完成可靠清空的事件 ID
    */
   acknowledge(eventId: string): SchoolSnapshot {
     if (this.snapshot.pendingClear === eventId) {
-      this.snapshot.pendingClear = null;
-      this.snapshot.lastCleared = eventId;
-      this.hooks.persist(this.snapshot);
+      const acknowledged = { ...this.snapshot, pendingClear: null, lastCleared: eventId };
+      this.hooks.persist(acknowledged);
+      this.snapshot = acknowledged;
       this.tick();
       this.hooks.publish(this.snapshot);
     }
@@ -110,28 +111,35 @@ export class SchoolScheduler {
 
   /** 在原生音频启动前读取权限，包含绝对边界检查 */
   allowsPlayback(): boolean {
-    if (
-      !this.snapshot.pendingClear &&
-      (!this.snapshot.config.enabled || !this.snapshot.config.scheduleEnabled)
-    )
-      return true;
+    if (!this.snapshot.pendingClear && !this.snapshot.config.scheduleEnabled) return true;
     const s = this.get();
-    return (
-      !s.pendingClear && (!s.config.enabled || !s.config.scheduleEnabled || s.phase === "BREAK")
-    );
+    return !s.pendingClear && (!s.config.scheduleEnabled || s.phase === "BREAK");
   }
 
   /**
-   * 先锁定、持久化代次和清理标记，再停止原生引擎
+   * 先锁定并立即停止音频，磁盘或界面故障不能跳过硬截止
    * @param reason - 结束原因
    */
   private cutoff(reason: string): void {
     this.snapshot.phase = "CLASS";
     this.snapshot.generation++;
-    this.snapshot.pendingClear = `${this.hooks.now()}/${++this.serial}/${reason}`;
-    this.hooks.persist(this.snapshot);
-    this.hooks.stop(this.snapshot.pendingClear);
+    this.snapshot.pendingClear = `${this.hooks.now()}/${randomUUID()}/${reason}`;
+    try {
+      this.hooks.stop(this.snapshot.pendingClear);
+    } catch (error) {
+      this.hooks.error?.("校园音频截止失败，保持锁定", error);
+    }
+    this.persistRuntime();
     this.hooks.publish(this.snapshot);
+  }
+
+  /** 运行态保存失败保留内存播放锁，不能让磁盘异常延迟停止 */
+  private persistRuntime(): void {
+    try {
+      this.hooks.persist(this.snapshot);
+    } catch (error) {
+      this.hooks.error?.("校园运行状态保存失败", error);
+    }
   }
 
   /** 重新计算当前状态，切换课间必须先清理前一个会话 */
@@ -143,29 +151,34 @@ export class SchoolScheduler {
       const now = this.hooks.now();
       const config = this.snapshot.config;
       const resolved = resolveSchedule(config, now);
-      const active = config.enabled && config.scheduleEnabled ? resolved.active : null;
+      const active = config.scheduleEnabled ? resolved.active : null;
       const previousId = this.snapshot.activeId;
-      if (previousId && previousId !== active?.key && previousId !== this.endedActive)
+      if (
+        config.scheduleEnabled &&
+        previousId &&
+        previousId !== active?.key &&
+        previousId !== this.endedActive
+      )
         this.cutoff("boundary");
       this.snapshot.activeId = active?.key ?? null;
       this.snapshot.activeName = active?.name ?? null;
       this.snapshot.endAt = active?.end ?? null;
       this.snapshot.nextStartAt = resolved.nextStartAt;
       this.snapshot.nextEndAt = resolved.nextEndAt;
-      if (!config.enabled || !config.scheduleEnabled) this.snapshot.phase = "DISABLED";
+      if (!config.scheduleEnabled) this.snapshot.phase = "DISABLED";
       else
         this.snapshot.phase =
           active && active.key !== this.endedActive && !this.snapshot.pendingClear
             ? "BREAK"
             : "CLASS";
       if (this.timer) clearTimeout(this.timer);
-      const boundary = active?.end ?? resolved.nextStartAt;
+      const boundary = config.scheduleEnabled ? (active?.end ?? resolved.nextStartAt) : null;
       this.timer =
         boundary == null
           ? null
           : setTimeout(() => this.tick(), Math.min(2_147_483_647, Math.max(1, boundary - now)));
       if (previous !== JSON.stringify(this.snapshot)) {
-        this.hooks.persist(this.snapshot);
+        this.persistRuntime();
         this.hooks.publish(this.snapshot);
       }
     } finally {
