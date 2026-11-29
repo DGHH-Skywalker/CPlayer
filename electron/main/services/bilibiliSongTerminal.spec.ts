@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   browserConfig: undefined as SchoolConfig["bilibili"] | undefined,
   execute: vi.fn(),
   metadata: vi.fn(),
+  pageMetadata: vi.fn(),
   artwork: vi.fn(),
   loadGate: undefined as Promise<void> | undefined,
   main: undefined as { emit(name: string): boolean } | undefined,
@@ -104,7 +105,7 @@ vi.mock("@main/store", async () => {
 vi.mock("./bilibiliSongMetadata", () => ({
   resolveBilibiliSong: mocks.metadata,
   resolveBilibiliArtworkData: mocks.artwork,
-  readBilibiliSongFromPage: vi.fn(),
+  readBilibiliSongFromPage: mocks.pageMetadata,
   clearBilibiliSongMetadataCache: vi.fn(),
 }));
 vi.mock("./engine", () => ({ getPlayer: () => ({ getVolume: () => 1, getSpeed: () => 1 }) }));
@@ -176,6 +177,7 @@ beforeEach(() => {
     });
   mocks.loadGate = undefined;
   mocks.metadata.mockImplementation(async (track) => track);
+  mocks.pageMetadata.mockResolvedValue(track);
   mocks.artwork.mockResolvedValue(undefined);
   mocks.execute.mockResolvedValue(undefined);
 });
@@ -548,5 +550,48 @@ describe("重定向新文档的启动意图", () => {
     mocks.execute.mockClear();
     old.emit("dom-ready");
     expect(mocks.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("后台文档元数据回退", () => {
+  it("旧队列的接口资料不足时读取真实页面，迟到接口不能移除封面", async () => {
+    const api = Promise.withResolvers<typeof track>();
+    mocks.metadata.mockReturnValueOnce(api.promise);
+    const updated = {
+      ...track,
+      title: "页面标题",
+      cover: "https://i0.hdslb.com/bfs/archive/real.jpg",
+    };
+    mocks.pageMetadata.mockResolvedValueOnce(updated);
+    const browser = await import("./bilibiliBrowser");
+    await browser.playBilibiliSong(track, "owner", true);
+    mocks.contents!.emit("dom-ready");
+    await vi.waitFor(() =>
+      expect(mocks.send).toHaveBeenCalledWith(
+        "bilibili:song-metadata",
+        expect.objectContaining({ track: updated }),
+      ),
+    );
+    mocks.send.mockClear();
+    api.resolve(track);
+    await Promise.resolve();
+    expect(
+      mocks.send.mock.calls.filter(([channel]) => channel === "bilibili:song-metadata"),
+    ).toHaveLength(0);
+  });
+  it("上课作废在途页面资料，即使重用同一个token也不能覆盖新曲目", async () => {
+    const page = Promise.withResolvers<typeof track>();
+    mocks.pageMetadata.mockReturnValueOnce(page.promise);
+    const browser = await import("./bilibiliBrowser");
+    await browser.playBilibiliSong(track, "owner", false);
+    mocks.contents!.emit("did-finish-load");
+    browser.onSchoolCutoff();
+    await browser.playBilibiliSong(track, "owner", false);
+    mocks.send.mockClear();
+    page.resolve({ ...track, title: "迟到的旧标题" });
+    await Promise.resolve();
+    expect(
+      mocks.send.mock.calls.filter(([channel]) => channel === "bilibili:song-metadata"),
+    ).toHaveLength(0);
   });
 });

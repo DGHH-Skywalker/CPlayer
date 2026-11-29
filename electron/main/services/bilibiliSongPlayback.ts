@@ -1,5 +1,5 @@
 import { prepareBilibiliSession, setBackgroundBilibiliContents } from "./bilibiliSession";
-import { WebContentsView } from "electron";
+import { WebContentsView, type WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { effectiveDynamics } from "./audioEffects";
 import { BilikitLoader } from "./bilikitLoader";
@@ -18,6 +18,8 @@ interface SongOwner {
   seekId?: string;
   seekOrder: number;
   abort: AbortController;
+  metadataRevision: number;
+  pageRead: number;
 }
 interface SongPlaybackOptions {
   allowed(): boolean;
@@ -29,6 +31,7 @@ interface SongPlaybackOptions {
   volume(): number;
   speed(): number;
   metadata?(track: Track, signal: AbortSignal): Promise<Track>;
+  pageMetadata?(contents: WebContents, signal: AbortSignal): Promise<Track>;
   onMetadata?(track: Track, token: string, signal: AbortSignal): void;
 }
 
@@ -153,6 +156,8 @@ export class BilibiliSongPlayback {
       this.releaseView();
     }
     this.options.emit(owner.event);
+    if (!terminal && event.reason === "metadata" && this.view)
+      void this.readPageMetadata(owner, this.view.webContents);
     if (!terminal && event.reason === "metadata" && !event.seekPhase && owner.wantsPlay)
       void this.execute("play", owner).catch((error) =>
         coreLog.warn("后台哔哩Song 重建恢复失败", error),
@@ -186,6 +191,8 @@ export class BilibiliSongPlayback {
       wantsPlay: autoPlay,
       seekOrder: 0,
       abort: new AbortController(),
+      metadataRevision: 0,
+      pageRead: 0,
       event: { token, trackId: track.id, state: "loading", position: 0, duration: track.duration },
     };
     this.owner = owner;
@@ -199,7 +206,7 @@ export class BilibiliSongPlayback {
       void this.options
         .metadata(track, owner.abort.signal)
         .then((next) => {
-          if (!this.isCurrent(owner)) return;
+          if (!this.isCurrent(owner) || owner.metadataRevision !== 0) return;
           owner.track = next;
           this.options.onMetadata?.(next, token, owner.abort.signal);
         })
@@ -246,7 +253,9 @@ export class BilibiliSongPlayback {
     wc.on("will-attach-webview", (event) => event.preventDefault());
     wc.on("dom-ready", () => {
       if (this.isCurrent(owner) && owner.wantsPlay) void this.execute("play", owner);
+      void this.readPageMetadata(owner, wc);
     });
+    wc.on("did-finish-load", () => void this.readPageMetadata(owner, wc));
     wc.on("media-started-playing", () => {
       this.applyMute();
       if (this.owner === owner && !owner.wantsPlay) void this.execute("pause", owner);
@@ -319,6 +328,41 @@ export class BilibiliSongPlayback {
         duration: owner.event.duration,
       });
       throw error;
+    }
+  }
+
+  /**
+   * 公开接口受限时从实际播放文档补齐封面，迟到资料不能覆盖新文档或新课间
+   * @param owner - 当前播放任务
+   * @param contents - 任务独占的无特权文档
+   */
+  private async readPageMetadata(owner: SongOwner, contents: WebContents): Promise<void> {
+    if (
+      !this.options.pageMetadata ||
+      !this.isCurrent(owner) ||
+      contents.isDestroyed() ||
+      contents.getURL() === "about:blank"
+    )
+      return;
+    try {
+      if (parseBilibiliSong(contents.getURL()).id !== owner.track.id) return;
+      const revision = ++owner.pageRead;
+      const track = await this.options.pageMetadata(contents, owner.abort.signal);
+      if (
+        !this.isCurrent(owner) ||
+        this.view?.webContents !== contents ||
+        owner.pageRead !== revision ||
+        track.id !== owner.track.id ||
+        (owner.track.cover && !track.cover) ||
+        JSON.stringify(track) === JSON.stringify(owner.track)
+      )
+        return;
+      owner.metadataRevision++;
+      owner.track = track;
+      this.options.onMetadata?.(track, owner.event.token, owner.abort.signal);
+    } catch (error) {
+      if (!owner.abort.signal.aborted && !contents.isDestroyed())
+        coreLog.warn("后台哔哩Song 页面元数据补齐失败", error);
     }
   }
 

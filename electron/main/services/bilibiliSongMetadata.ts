@@ -167,9 +167,14 @@ export const resolveBilibiliSong = async (
 /**
  * 入队时读取当前页面公开资料，快照只适用于点击时的视频
  * @param contents - 无特权 B 站浏览视图
+ * @param signal - 播放任务的取消信号
  * @returns 含安全封面与公开元数据的轻量曲目
  */
-export const readBilibiliSongFromPage = async (contents: WebContents): Promise<Track> => {
+export const readBilibiliSongFromPage = async (
+  contents: WebContents,
+  signal?: AbortSignal,
+): Promise<Track> => {
+  signal?.throwIfAborted();
   const generation = cacheGeneration;
   const url = contents.getURL();
   let track = createBilibiliSong(url, contents.getTitle());
@@ -186,8 +191,9 @@ export const readBilibiliSongFromPage = async (contents: WebContents): Promise<T
   } catch {
     /* 页面切换或元数据未就绪时由公开接口补充 */
   }
+  signal?.throwIfAborted();
   return generation === cacheGeneration
-    ? resolveBilibiliSong(track, undefined, contents.session)
+    ? resolveBilibiliSong(track, signal, contents.session)
     : track;
 };
 

@@ -9,6 +9,7 @@ import { DEFAULT_DYNAMICS } from "../shared/types/audioEffects";
 import { defaultSchoolConfig } from "../shared/school/schedule";
 import { createBilibiliSong } from "../shared/bilibiliSong";
 import { BILIBILI_PARTITION } from "../shared/constants/bilibili";
+import { readBilibiliSongFromPage } from "../electron/main/services/bilibiliSongMetadata";
 import type { BilibiliSongEvent } from "../shared/types/bilibili";
 
 const profile = mkdtempSync(join(tmpdir(), "carbonv-background-"));
@@ -67,7 +68,7 @@ const run = async (): Promise<void> => {
     }
     if (url.pathname.startsWith("/video/"))
       return new Response(
-        `<!doctype html><video src="/tone.wav" loop muted></video><script>window.siteNext=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)document.querySelector('video').pause()});addEventListener('ended',()=>{siteNext++;document.querySelector('video').play().catch(()=>{})},true)</script>`,
+        `<!doctype html><video src="/tone.wav" loop muted></video><script>window.__INITIAL_STATE__={videoData:{bvid:'BV1wHWe68Eh3',title:'页面恢复的旧队列',pic:'https://i0.hdslb.com/bfs/archive/fixture.jpg',owner:{name:'测试音乐'},duration:30}};window.siteNext=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)document.querySelector('video').pause()});addEventListener('ended',()=>{siteNext++;document.querySelector('video').play().catch(()=>{})},true)</script>`,
         { headers: { "content-type": "text/html" } },
       );
     return new Response('<!doctype html><input aria-label="搜索"><h1>独立浏览页</h1>', {
@@ -98,6 +99,7 @@ const run = async (): Promise<void> => {
   let allowed = true,
     generation = 1;
   const events: BilibiliSongEvent[] = [];
+  let recoveredCover: string | undefined;
   registerDynamics("background-fixture", DEFAULT_DYNAMICS);
   const song = new BilibiliSongPlayback({
     allowed: () => allowed,
@@ -108,12 +110,18 @@ const run = async (): Promise<void> => {
     emit: (event) => events.push(event),
     volume: () => 0.4,
     speed: () => 1,
+    metadata: async (track) => track,
+    pageMetadata: readBilibiliSongFromPage,
+    onMetadata: (track) => {
+      recoveredCover = track.cover;
+    },
   });
   const track = createBilibiliSong("https://www.bilibili.com/video/BV1wHWe68Eh3/", "后台音频");
   await song.play(track, "background", true);
   const wc = webContents.getAllWebContents().find((item) => item.getURL() === track.bilibili!.url)!;
   assert.ok(wc);
   assert.notEqual(wc, browser.webContents);
+  await until(() => !!recoveredCover?.includes("fixture.jpg"), "后台页面未恢复旧队列封面");
   await until(
     () => song.current?.state === "playing" && song.current.position > 300,
     "后台音频未开始",
@@ -242,6 +250,7 @@ const run = async (): Promise<void> => {
       uniqueEnd: true,
       classGate: true,
       backgroundReleased: true,
+      pageMetadataFallback: true,
       metrics: app
         .getAppMetrics()
         .map((metric) => ({ type: metric.type, memoryKB: metric.memory.workingSetSize })),

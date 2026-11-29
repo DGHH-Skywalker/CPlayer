@@ -183,6 +183,7 @@ const songPlayer = new BilibiliSongPlayback({
   volume: () => getPlayer().getVolume(),
   speed: () => getPlayer().getSpeed(),
   metadata: resolveBilibiliSong,
+  pageMetadata: readBilibiliSongFromPage,
   onMetadata: (track, token, signal) => {
     if (signal.aborted || !schoolAllowsPlayback()) return;
     const revision = ++metadataRevision;
