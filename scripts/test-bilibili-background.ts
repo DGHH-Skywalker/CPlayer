@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, WebContentsView, session, webContents } from "electron";
@@ -89,6 +89,19 @@ const run = async (): Promise<void> => {
   main.contentView.addChildView(browser);
   browser.setBounds({ x: 0, y: 0, width: 800, height: 500 });
   await browser.webContents.loadURL("https://search.bilibili.com/");
+  await browser.webContents.executeJavaScript(
+    readFileSync(join(app.getAppPath(), "node_modules/localforage/dist/localforage.js"), "utf8") +
+      ";void 0",
+  );
+  const encoding = await browser.webContents.executeJavaScript(`(async()=>{
+    const queue=localforage.createInstance({name:'queue-encoding-fixture',storeName:'queue'});
+    await queue.setItem('originalPlayList',null);
+    const logical=await queue.getItem('originalPlayList');
+    const database=await new Promise((ok,fail)=>{const request=indexedDB.open('queue-encoding-fixture');request.onsuccess=()=>ok(request.result);request.onerror=()=>fail(request.error)});
+    const raw=await new Promise((ok,fail)=>{const transaction=database.transaction('queue','readonly'),store=transaction.objectStore('queue'),value=store.get('originalPlayList');transaction.oncomplete=()=>ok(value.result);transaction.onerror=()=>fail(transaction.error)});
+    database.close();await queue.dropInstance();return{logicalNull:logical===null,rawNullish:raw==null};
+  })()`);
+  assert.deepEqual(encoding, { logicalNull: true, rawNullish: true });
   const config = {
     ...defaultSchoolConfig.bilibili,
     enabled: true,
@@ -223,7 +236,7 @@ const run = async (): Promise<void> => {
   await song.control("seek", "background", 29000, "ending-seek");
   await until(() => events.some((event) => event.state === "ended"), "片尾没有唯一结束");
   assert.equal(events.filter((event) => event.state === "ended").length, 1);
-  assert.equal(wc.isDestroyed(), true, "片尾未释放后台媒体文档");
+  await until(() => wc.isDestroyed(), "片尾未释放后台媒体文档");
   await song.play(track, "class-cutoff", true);
   const cutoffContents = webContents
     .getAllWebContents()
@@ -251,6 +264,7 @@ const run = async (): Promise<void> => {
       classGate: true,
       backgroundReleased: true,
       pageMetadataFallback: true,
+      queueStorageEncoding: encoding,
       metrics: app
         .getAppMetrics()
         .map((metric) => ({ type: metric.type, memoryKB: metric.memory.workingSetSize })),
