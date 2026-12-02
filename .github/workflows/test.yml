@@ -35,6 +35,10 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
 
+      - name: Use official dependency downloads
+        shell: bash
+        run: rm -f .npmrc
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -58,10 +62,19 @@ jobs:
           node-version: 24.22.1
           cache: pnpm
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: native-windows
+
+      - name: Use official dependency downloads
+        shell: bash
+        run: rm -f .npmrc
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -76,9 +89,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2

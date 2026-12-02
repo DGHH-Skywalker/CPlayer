@@ -22,6 +22,9 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - name: Use official dependency downloads
+        run: rm -f .npmrc
+
       - run: pnpm install --frozen-lockfile
 
       - name: Format check
