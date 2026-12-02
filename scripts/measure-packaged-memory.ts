@@ -27,10 +27,13 @@ const sample = async (executable: string, label: string, configVersion: number) 
   await mkdir(join(directory, "UserData", "app-data", "config"), { recursive: true });
   const target = join(directory, "Cplayer-memory-portable.exe");
   await copyFile(executable, target);
-  await writeFile(join(directory, "UserData", "app-data", "config", "settings.json"), JSON.stringify({
-    __configVersion: configVersion,
-    system: { onboardingCompleted: true, agreedAgreementVersion: CURRENT_AGREEMENT_VERSION },
-  }));
+  await writeFile(
+    join(directory, "UserData", "app-data", "config", "settings.json"),
+    JSON.stringify({
+      __configVersion: configVersion,
+      system: { onboardingCompleted: true, agreedAgreementVersion: CURRENT_AGREEMENT_VERSION },
+    }),
+  );
   const child = spawn(target, ["--remote-debugging-port=9335"], { stdio: "ignore" });
   let socket: WebSocket | undefined;
   let serial = 0;
@@ -47,7 +50,13 @@ const sample = async (executable: string, label: string, configVersion: number) 
       return await new Promise((resolveResult, reject) => {
         pending.set(id, { resolve: resolveResult, reject });
         timer = setTimeout(() => reject(new Error("内存采样 CDP 超时")), 5000);
-        socket!.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+        socket!.send(
+          JSON.stringify({
+            id,
+            method: "Runtime.evaluate",
+            params: { expression, awaitPromise: true, returnByValue: true },
+          }),
+        );
       });
     } finally {
       clearTimeout(timer);
@@ -59,13 +68,19 @@ const sample = async (executable: string, label: string, configVersion: number) 
     while (Date.now() - started < 120_000) {
       if (!socket) {
         try {
-          const targets = await fetch("http://127.0.0.1:9335/json/list", { signal: AbortSignal.timeout(1000) }).then(r => r.json()) as Array<{ url: string; webSocketDebuggerUrl: string }>;
-          const main = targets.find(target => target.url.startsWith("file:") && target.url.includes("/renderer/"));
+          const targets = (await fetch("http://127.0.0.1:9335/json/list", {
+            signal: AbortSignal.timeout(1000),
+          }).then((r) => r.json())) as Array<{ url: string; webSocketDebuggerUrl: string }>;
+          const main = targets.find(
+            (target) => target.url.startsWith("file:") && target.url.includes("/renderer/"),
+          );
           if (main) {
             const connected = new WebSocket(main.webSocketDebuggerUrl);
             await new Promise<void>((ready, reject) => {
               connected.addEventListener("open", () => ready(), { once: true });
-              connected.addEventListener("error", () => reject(new Error("无法连接正式程序")), { once: true });
+              connected.addEventListener("error", () => reject(new Error("无法连接正式程序")), {
+                once: true,
+              });
             });
             socket = connected;
             socket.addEventListener("message", ({ data }) => {
@@ -73,7 +88,8 @@ const sample = async (executable: string, label: string, configVersion: number) 
               if (message.id === undefined) return;
               const handler = pending.get(message.id);
               if (!handler) return;
-              if (message.error || message.result?.exceptionDetails) handler.reject(new Error("采样界面执行失败"));
+              if (message.error || message.result?.exceptionDetails)
+                handler.reject(new Error("采样界面执行失败"));
               else handler.resolve(message.result?.result?.value);
             });
           }
@@ -83,16 +99,25 @@ const sample = async (executable: string, label: string, configVersion: number) 
       }
       try {
         const logs = join(directory, "UserData", "app-data", "logs");
-        const names = (await readdir(logs)).filter(name => name.endsWith(".log"));
+        const names = (await readdir(logs)).filter((name) => name.endsWith(".log"));
         for (const name of names) {
           const contents = await readFile(join(logs, name), "utf8");
-          const line = contents.split(/\r?\n/).find(line => line.includes("内存占用:"));
+          const line = contents.split(/\r?\n/).find((line) => line.includes("内存占用:"));
           if (!line || !socket) continue;
-          const parts = [...line.matchAll(/(\d+)MB/g)].map(match => Number(match[1]));
+          const parts = [...line.matchAll(/(\d+)MB/g)].map((match) => Number(match[1]));
           assert.ok(parts.length >= 3, "缺少 app.getAppMetrics 进程样本");
-          const marks = await evaluate("performance.getEntriesByType('mark').filter(mark=>mark.name.startsWith('carbonv:')).map(({name,startTime})=>({name,startTime}))");
+          const marks = await evaluate(
+            "performance.getEntriesByType('mark').filter(mark=>mark.name.startsWith('carbonv:')).map(({name,startTime})=>({name,startTime}))",
+          );
           await evaluate("window.api.window.quit()").catch(() => {});
-          return { label, elapsedMs: Date.now() - started, roundedWorkingSetMiB: parts.reduce((a, b) => a + b, 0), processes: parts.length, raw: line, marks };
+          return {
+            label,
+            elapsedMs: Date.now() - started,
+            roundedWorkingSetMiB: parts.reduce((a, b) => a + b, 0),
+            processes: parts.length,
+            raw: line,
+            marks,
+          };
         }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -103,7 +128,8 @@ const sample = async (executable: string, label: string, configVersion: number) 
   } finally {
     socket?.close();
     spawnSync("taskkill", ["/IM", "Cplayer.exe", "/T", "/F"], { stdio: "ignore" });
-    if (child.pid) spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    if (child.pid)
+      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     await delay(1500);
   }
 };
@@ -112,20 +138,37 @@ const sample = async (executable: string, label: string, configVersion: number) 
 const run = async (): Promise<void> => {
   assert.equal(process.platform, "win32");
   const names = await readdir("dist");
-  const portable = names.find(name => name.endsWith("-portable.exe"));
+  const portable = names.find((name) => name.endsWith("-portable.exe"));
   assert.ok(portable, "缺少候选便携版");
   const baseline = resolve("dist", "memory-baseline-download.exe");
-  const response = await fetch("https://github.com/DGHH-Skywalker/CPlayer/releases/download/v1.4.2/Cplayer-1.4.2-x64-portable.exe");
+  const response = await fetch(
+    "https://github.com/DGHH-Skywalker/CPlayer/releases/download/v1.4.2/Cplayer-1.4.2-x64-portable.exe",
+  );
   assert.ok(response.ok && response.body, "固定内存基线下载失败");
-  await pipeline(Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>), createWriteStream(baseline));
+  await pipeline(
+    Readable.fromWeb(response.body as import("node:stream/web").ReadableStream<Uint8Array>),
+    createWriteStream(baseline),
+  );
   const digest = createHash("sha256");
   await pipeline(createReadStream(baseline), digest);
-  assert.equal(digest.digest("hex"), "419f291c724f5a5c1b4d1d8622da516acfb420f0f4c4ecd1b0a2b3a9248a414d");
+  assert.equal(
+    digest.digest("hex"),
+    "419f291c724f5a5c1b4d1d8622da516acfb420f0f4c4ecd1b0a2b3a9248a414d",
+  );
   const before = await sample(baseline, "baseline", 3);
   const after = await sample(resolve("dist", portable), "candidate", 4);
-  const result = { baselineVersion: "1.4.2", candidateVersion: JSON.parse(await readFile("package.json", "utf8")).version, before, after, deltaRoundedMiB: after.roundedWorkingSetMiB - before.roundedWorkingSetMiB };
+  const result = {
+    baselineVersion: "1.4.2",
+    candidateVersion: JSON.parse(await readFile("package.json", "utf8")).version,
+    before,
+    after,
+    deltaRoundedMiB: after.roundedWorkingSetMiB - before.roundedWorkingSetMiB,
+  };
   await writeFile("dist/memory-comparison.json", JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 };
 
-void run().catch(error => { console.error(error); process.exitCode = 1; });
+void run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
