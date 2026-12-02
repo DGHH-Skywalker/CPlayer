@@ -80,10 +80,22 @@ jobs:
         run: pnpm build
       - name: Pack NoiseLimiter and licenses
         run: pnpm pack:noiselimiter && pnpm exec tsx scripts/gen-license.ts
-      - name: Build Windows installers and portable archives
+      - name: Build Windows installer and portable EXE
         id: package
         timeout-minutes: 15
-        run: pnpm exec electron-builder --config electron-builder.config.ts --win --x64 --publish never
+        shell: bash
+        run: |
+          pnpm exec electron-builder \
+            --config electron-builder.config.ts \
+            --win nsis portable --x64 --publish never
+      - name: Build portable ZIP with normal lossless compression
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          pnpm exec electron-builder \
+            --config electron-builder.config.ts \
+            --win zip --x64 --publish never \
+            --prepackaged dist/win-unpacked --config.compression=normal
       - name: Verify portable ZIP markers and executable
         shell: bash
         run: |
