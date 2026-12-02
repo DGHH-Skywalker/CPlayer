@@ -58,6 +58,8 @@ jobs:
         run: pnpm test:dynamics
       - name: Verify fixed browser dynamics and matching source
         run: pnpm verify:dynamics
+      - name: Test portable archive postprocessing
+        run: pnpm exec tsx --test scripts/portable-archive.test.ts
       - name: Check types
         run: pnpm typecheck
       - name: Lint
@@ -73,13 +75,55 @@ jobs:
         run: |
           CPLAYER_TEST_DPI=1.25 pnpm test:electron
           CPLAYER_TEST_DPI=1.5 pnpm test:electron
-      - name: Build native modules and Windows packages
+      - name: Build application and native modules
+        timeout-minutes: 20
+        run: pnpm build
+      - name: Pack NoiseLimiter and licenses
+        run: pnpm pack:noiselimiter && pnpm exec tsx scripts/gen-license.ts
+      - name: Build Windows installer and portable EXE
         id: package
-        run: pnpm build:win --x64 --publish never
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          pnpm exec electron-builder \
+            --config electron-builder.config.ts \
+            --win nsis portable --x64 --publish never
+      - name: Build portable ZIP with normal lossless compression
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          pnpm exec electron-builder \
+            --config electron-builder.config.ts \
+            --win zip --x64 --publish never \
+            --prepackaged dist/win-unpacked --config.compression=normal
+      - name: Verify portable ZIP markers and executable
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readdir } from "node:fs/promises";
+          import { open } from "yauzl";
+          const name = (await readdir("dist")).find(name => name.endsWith("-portable.zip"));
+          assert.ok(name, "缺少免安装 ZIP");
+          const zip = await new Promise((resolve, reject) => open("dist/" + name, { lazyEntries: true }, (error, archive) => error ? reject(error) : resolve(archive)));
+          const entries = [];
+          await new Promise((resolve, reject) => {
+            zip.on("entry", entry => { entries.push(entry.fileName); zip.readEntry(); });
+            zip.once("end", resolve);
+            zip.once("error", reject);
+            zip.readEntry();
+          });
+          assert.ok(entries.includes(".portable"), "ZIP 缺少便携模式标记");
+          assert.ok(entries.includes("UserData/"), "ZIP 缺少独立数据目录");
+          assert.ok(entries.includes("Cplayer.exe"), "ZIP 主程序名称错误");
+          console.log(JSON.stringify({ name, entries: entries.length, portableMarkers: true }));
+          JS
       - name: Record lazy loading bundle graph
         run: pnpm audit:startup out/renderer/assets dist/startup-bundle-audit.json
       - name: Native audio regression tests
         run: cargo test -p audio-engine --lib
+      - name: Compare packaged startup memory with fixed release
+        run: pnpm exec tsx scripts/measure-packaged-memory.ts
       - name: Launch packaged portable app and check class gate
         run: pnpm exec tsx scripts/test-packaged-windows.ts
       - name: Record build provenance
@@ -105,6 +149,7 @@ jobs:
           path: |
             dist/*-setup.exe
             dist/*-portable.exe
+            dist/*-portable.zip
             dist/*.cplayer.zip
             dist/plugin-acceptance.json
             dist/startup-acceptance.json
@@ -114,6 +159,7 @@ jobs:
             dist/bilibili-layout.json
             dist/bilibili-focus.json
             dist/build-provenance.json
+            dist/memory-comparison.json
             docs/testing.md
             vendor/bilikit/manifest.json
             vendor/noiselimiter/manifest.json

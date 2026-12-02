@@ -1,5 +1,8 @@
 import { defaultSchoolConfig } from "@shared/school/schedule";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultSystemConfig } from "@shared/defaults/settings";
+import { migrations } from "@main/store/migrations";
+import { deepMerge } from "@main/store/utils";
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -24,6 +27,7 @@ vi.mock("@main/store", () => ({
 vi.mock("@main/services/school", () => ({
   getSchoolScheduler: () => ({ configure: mocks.configure }),
 }));
+vi.mock("@main/services/localLyricRepo", () => ({ pruneLocalLyricRepos: vi.fn() }));
 vi.mock("@main/services/updater", () => ({
   getUpdateState: () => ({ phase: mocks.phase }),
   syncUpdateChannel: mocks.sync,
@@ -81,5 +85,15 @@ describe("更新配置入口", () => {
     mocks.get.mockReturnValue(defaultSchoolConfig);
     await mocks.handlers.get("config:reset")!();
     expect(mocks.configure).toHaveBeenCalledWith(defaultSchoolConfig);
+  });
+});
+
+it.each(["D:\\Lyrics", ""])("迁移旧版歌词库目录 %j 和开关", (repoDir) => {
+  const localLyric = { repoDir, enableLocalTTMLOverride: !!repoDir };
+  const config = deepMerge(defaultSystemConfig, { localLyric });
+  migrations.find((migration) => migration.version === 4)!.migrate(config);
+  expect(config.localLyric).toEqual({
+    repoDirs: repoDir ? [repoDir] : [],
+    enableLocalLyricOverride: !!repoDir,
   });
 });

@@ -4,6 +4,7 @@ import type { SchoolConfig } from "@shared/types/school";
 import fs from "node:fs/promises";
 import { dialog, ipcMain } from "electron";
 import { store } from "@main/store";
+import { pruneLocalLyricRepos } from "@main/services/localLyricRepo";
 import type { ConfigPath } from "@main/store/types";
 import { systemLog } from "@main/utils/logger";
 import {
@@ -50,6 +51,11 @@ import { refreshPowerBlocker } from "@main/utils/powerBlocker";
  */
 export const applyConfigChange = (keyPath: string, value: unknown): void => {
   switch (keyPath) {
+    case "localLyric":
+    case "localLyric.repoDirs":
+    case "localLyric.enableLocalLyricOverride":
+      pruneLocalLyricRepos();
+      break;
     case "player.keepScreenAwake":
       refreshPowerBlocker();
       break;
@@ -181,6 +187,7 @@ export const registerConfigIpc = (): void => {
     store.clear();
     if (store.get("school"))
       (await import("@main/services/school")).getSchoolScheduler().configure(store.get("school"));
+    pruneLocalLyricRepos();
     syncUpdateChannel();
     refreshPowerBlocker();
   });
@@ -193,6 +200,7 @@ export const registerConfigIpc = (): void => {
     store.replaceAll(payload);
     if (store.get("school"))
       (await import("@main/services/school")).getSchoolScheduler().configure(store.get("school"));
+    pruneLocalLyricRepos();
     syncUpdateChannel();
     refreshPowerBlocker();
   });
