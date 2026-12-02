@@ -17,7 +17,8 @@ const resolvePortableMode = (): boolean => {
   const exeDir = launcherDirectory ?? path.dirname(app.getPath("exe"));
   const sentinelPath = path.join(exeDir, ".portable");
   const portableUserData = path.join(exeDir, "UserData");
-  if (!launcherDirectory && !existsSync(sentinelPath) && !existsSync(portableUserData)) return false;
+  if (!launcherDirectory && !existsSync(sentinelPath) && !existsSync(portableUserData))
+    return false;
   if (!existsSync(portableUserData)) mkdirSync(portableUserData, { recursive: true });
   app.setPath("userData", portableUserData);
   process.env.SPLAYER_PORTABLE = "1";

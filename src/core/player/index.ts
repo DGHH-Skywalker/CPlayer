@@ -518,7 +518,8 @@ export const reloadCurrentTrack = async (
 ): Promise<boolean> => {
   const media = useMediaStore();
   const track = media.track;
-  if (!track || track.source === "local" || track.source === "bilibili" || !canRequestNow()) return false;
+  if (!track || track.source === "local" || track.source === "bilibili" || !canRequestNow())
+    return false;
   const status = useStatusStore();
   playRequested = forcePlay ?? (status.trackLoading ? playRequested : status.isPlaying) ?? false;
   // 抢占加载令牌，与 loadTrack 互相取消

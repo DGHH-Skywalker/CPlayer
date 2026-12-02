@@ -1119,6 +1119,10 @@ const loadCloudMatchDialog = () => import("@/components/modals/CloudMatchDialog.
     <!-- 编辑元数据 -->
     <TagEditorDialog v-model:open="tagEditorOpen" :track="tagEditorTrack" />
     <!-- 云盘歌曲信息纠错 -->
-    <SAsyncDialog v-model:open="cloudMatchOpen" :loader="loadCloudMatchDialog" :track="cloudMatchTrack" />
+    <SAsyncDialog
+      v-model:open="cloudMatchOpen"
+      :loader="loadCloudMatchDialog"
+      :track="cloudMatchTrack"
+    />
   </div>
 </template>

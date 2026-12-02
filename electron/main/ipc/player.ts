@@ -166,17 +166,17 @@ const registerNativeEvents = (inst: InstanceType<AudioEngineModule["AudioPlayer"
   inst.onEvent((event: JsPlayerEvent) => {
     if (
       (event.generation != null &&
-      (inst !== eventPlayer || event.generation !== inst.getPlaybackGeneration())) ||
+        (inst !== eventPlayer || event.generation !== inst.getPlaybackGeneration())) ||
       (biliSongTransport.current &&
-      [
-        "stateChanged",
-        "position",
-        "ended",
-        "sourceError",
-        "transitionReady",
-        "transitionChanged",
-        "fftData",
-      ].includes(event.type))
+        [
+          "stateChanged",
+          "position",
+          "ended",
+          "sourceError",
+          "transitionReady",
+          "transitionChanged",
+          "fftData",
+        ].includes(event.type))
     )
       return;
     switch (event.type) {
