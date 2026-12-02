@@ -1,6 +1,17 @@
 name: Cplayer Windows browser acceptance
 
 on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - "electron/main/services/bilibili*.ts"
+      - "electron/main/services/bilikit*.ts"
+      - "src/core/player/**"
+      - "src/services/bilibili*.ts"
+      - "shared/**"
+      - "vendor/bilikit/**"
+      - "vendor/noiselimiter/**"
+      - ".github/workflows/carbonv-browser-acceptance.yml"
   workflow_dispatch:
 
 permissions:
