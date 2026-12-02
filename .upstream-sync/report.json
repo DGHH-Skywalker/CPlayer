@@ -1,0 +1,16 @@
+{
+  "forkBase": "4be8ff9ccbdd599ea709fde69c4fa6b298c75b35",
+  "upstream": "4f6dab8e760eed52d4f449e492d5aea8b85c2995",
+  "mergeBase": "6b26b685f67cfac9d3233747b399255620f45b87",
+  "conflicts": [
+    "electron/main/ipc/config.ts",
+    "electron/main/ipc/player.ts",
+    "electron/main/services/nowPlaying.ts",
+    "electron/main/services/playerControl.ts",
+    "electron/main/store/migrations.ts",
+    "electron/main/window/desktopLyric.ts",
+    "native/audio-engine/src/output/wasapi/pcm.rs",
+    "src/core/player/index.ts"
+  ],
+  "reviewed": false
+}
