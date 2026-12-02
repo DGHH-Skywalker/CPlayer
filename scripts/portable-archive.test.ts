@@ -66,16 +66,22 @@ test("便携ZIP后处理保留内容、注入标记且再次处理不重复", { 
     const result = { artifactPaths: [file] } as BuildResult;
     await afterAllArtifactBuild(result);
     const entries = await inspect(file);
-    assert.equal(entries.filter(entry => entry.name === ".portable").length, 1);
-    assert.equal(entries.filter(entry => entry.name === "UserData/").length, 1);
+    assert.equal(entries.filter((entry) => entry.name === ".portable").length, 1);
+    assert.equal(entries.filter((entry) => entry.name === "UserData/").length, 1);
     const expected = createHash("sha256").update(payload).digest("hex");
-    assert.equal(entries.find(entry => entry.name === "Cplayer.exe")?.sha256, expected);
-    assert.equal(entries.find(entry => entry.name === "resources/app.asar")?.sha256, expected);
+    assert.equal(entries.find((entry) => entry.name === "Cplayer.exe")?.sha256, expected);
+    assert.equal(entries.find((entry) => entry.name === "resources/app.asar")?.sha256, expected);
     await afterAllArtifactBuild(result);
     const repeated = await inspect(file);
-    assert.equal(repeated.filter(entry => entry.name === ".portable").length, 1);
-    assert.equal(repeated.filter(entry => entry.name === "UserData/").length, 1);
-    assert.deepEqual(repeated.filter(entry => entry.sha256 === expected).map(entry => entry.name).sort(), ["Cplayer.exe", "resources/app.asar"]);
+    assert.equal(repeated.filter((entry) => entry.name === ".portable").length, 1);
+    assert.equal(repeated.filter((entry) => entry.name === "UserData/").length, 1);
+    assert.deepEqual(
+      repeated
+        .filter((entry) => entry.sha256 === expected)
+        .map((entry) => entry.name)
+        .sort(),
+      ["Cplayer.exe", "resources/app.asar"],
+    );
   } finally {
     clearTimeout(deadline);
     await rm(directory, { recursive: true, force: true });
