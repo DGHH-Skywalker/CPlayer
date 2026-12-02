@@ -58,6 +58,8 @@ jobs:
         run: pnpm test:dynamics
       - name: Verify fixed browser dynamics and matching source
         run: pnpm verify:dynamics
+      - name: Test portable archive postprocessing
+        run: pnpm exec tsx --test scripts/portable-archive.test.ts
       - name: Check types
         run: pnpm typecheck
       - name: Lint
@@ -73,9 +75,15 @@ jobs:
         run: |
           CPLAYER_TEST_DPI=1.25 pnpm test:electron
           CPLAYER_TEST_DPI=1.5 pnpm test:electron
-      - name: Build native modules and Windows packages
+      - name: Build application and native modules
+        timeout-minutes: 20
+        run: pnpm build
+      - name: Pack NoiseLimiter and licenses
+        run: pnpm pack:noiselimiter && pnpm exec tsx scripts/gen-license.ts
+      - name: Build Windows installers and portable archives
         id: package
-        run: pnpm build:win --x64 --publish never
+        timeout-minutes: 15
+        run: pnpm exec electron-builder --config electron-builder.config.ts --win --x64 --publish never
       - name: Verify portable ZIP markers and executable
         shell: bash
         run: |
