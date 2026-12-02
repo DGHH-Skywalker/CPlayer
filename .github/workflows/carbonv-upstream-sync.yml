@@ -86,6 +86,9 @@ jobs:
             while IFS= read -r -d '' file; do files+=("$file"); done < <(find .upstream-sync -type f -print0)
           fi
           pnpm dlx prettier@3.9.10 --write --ignore-unknown "${files[@]}"
+          if [[ -f .upstream-sync/finalize ]]; then
+            git rm -r .upstream-sync .github/workflows/carbonv-upstream-sync.yml
+          fi
           git add -A
           if ! git diff --cached --quiet || [[ -f .git/MERGE_HEAD ]]; then
             git -c core.hooksPath=/dev/null commit -m "chore: 保存上游集成候选与待审冲突"

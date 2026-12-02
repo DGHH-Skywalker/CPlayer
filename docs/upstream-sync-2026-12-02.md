@@ -24,4 +24,8 @@
 
 ## 验证
 
-合并在独立分支审查，Windows 类型、Lint、全量测试、原生模块、真实 Electron / DPI、便携包课间边界和重启验收通过后再推进 dev。最终运行和结果待本轮检查完成后补充。
+合并在独立分支审查，Windows 类型、Lint、全量测试、原生模块、真实 Electron / DPI、便携包课间边界和重启验收通过后再推进 dev。本轮 Node 53 项和 Web 118 文件 / 890 项回归已通过；新增回归明确覆盖上课后拒绝换源，以及取址过程中上课时拒绝迟到地址。
+
+最终构建与验收见 [Windows 工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-windows.yml?query=branch%3Async%2Fupstream-20261202)、[跨平台测试](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/test.yml?query=branch%3Async%2Fupstream-20261202) 和 [真实 B 站四模式](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-browser-acceptance.yml?query=branch%3Async%2Fupstream-20261202)。Windows 产物同时留存 `memory-comparison.json`、`acceptance-result.json` 和构建来源，记录启动60秒内存、后台播放、旧作息迁移、真实课间截止与重启保留。
+
+实体 Windows 扬声器、睡眠/唤醒、真实账号以及 macOS 新识曲权限仍需对应设备和会话，本轮 CI 不能替代这些现场检查。

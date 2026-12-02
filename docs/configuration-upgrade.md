@@ -4,7 +4,7 @@
 
 最早校园功能提交 `9b2a211c4acbc961f60f2b8be57553d6f4b7a150` 使用 `splayer-next` / `SPlayer-Next`。v1.3.0、v1.3.1、v1.3.2、v1.4.0、v1.4.1 已使用 `carbonv_player` / `Cplayer`。校园字段结构保持一致，缺失的哔哩Song 开关补默认值，不重置周表、特殊日期、停用日期或已有插件设置。
 
-新配置迁移版本为 3。配置路径仍为 `{userData}/app-data/config/settings.json`；升级版本号不会改变它。首次迁移检查 Electron appData 和当前 userData 父目录下已知历史品牌目录，不扫描全磁盘。
+当前配置迁移版本为 4。版本 3 继续负责旧品牌作息恢复，版本 4 将本地歌词库的单目录和旧开关迁移到多目录及新开关；升级、完整备份导入和受保护配置恢复均执行迁移，不再次恢复用户在版本 3 主动删除的旧表。配置路径仍为 `{userData}/app-data/config/settings.json`；升级版本号不会改变它。首次迁移检查 Electron appData 和当前 userData 父目录下已知历史品牌目录，不扫描全磁盘。
 
 - 目标文件不存在：复制有效旧配置，保留源文件，保存原样迁移备份
 - 目标已有任意作息数据：保持当前表，不用旧表覆盖
