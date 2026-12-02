@@ -80,6 +80,8 @@ jobs:
         run: pnpm audit:startup out/renderer/assets dist/startup-bundle-audit.json
       - name: Native audio regression tests
         run: cargo test -p audio-engine --lib
+      - name: Compare packaged startup memory with fixed release
+        run: pnpm exec tsx scripts/measure-packaged-memory.ts
       - name: Launch packaged portable app and check class gate
         run: pnpm exec tsx scripts/test-packaged-windows.ts
       - name: Record build provenance
@@ -115,6 +117,7 @@ jobs:
             dist/bilibili-layout.json
             dist/bilibili-focus.json
             dist/build-provenance.json
+            dist/memory-comparison.json
             docs/testing.md
             vendor/bilikit/manifest.json
             vendor/noiselimiter/manifest.json
