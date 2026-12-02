@@ -76,6 +76,28 @@ jobs:
       - name: Build native modules and Windows packages
         id: package
         run: pnpm build:win --x64 --publish never
+      - name: Verify portable ZIP markers and executable
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readdir } from "node:fs/promises";
+          import { open } from "yauzl";
+          const name = (await readdir("dist")).find(name => name.endsWith("-portable.zip"));
+          assert.ok(name, "缺少免安装 ZIP");
+          const zip = await new Promise((resolve, reject) => open("dist/" + name, { lazyEntries: true }, (error, archive) => error ? reject(error) : resolve(archive)));
+          const entries = [];
+          await new Promise((resolve, reject) => {
+            zip.on("entry", entry => { entries.push(entry.fileName); zip.readEntry(); });
+            zip.once("end", resolve);
+            zip.once("error", reject);
+            zip.readEntry();
+          });
+          assert.ok(entries.includes(".portable"), "ZIP 缺少便携模式标记");
+          assert.ok(entries.includes("UserData/"), "ZIP 缺少独立数据目录");
+          assert.ok(entries.includes("Cplayer.exe"), "ZIP 主程序名称错误");
+          console.log(JSON.stringify({ name, entries: entries.length, portableMarkers: true }));
+          JS
       - name: Record lazy loading bundle graph
         run: pnpm audit:startup out/renderer/assets dist/startup-bundle-audit.json
       - name: Native audio regression tests
