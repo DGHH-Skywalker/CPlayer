@@ -261,8 +261,10 @@ export const store = {
       structuredClone((input as Record<string, unknown>).school),
     );
     const raw = input as Record<string, unknown>;
-    const version = typeof raw[META_KEY] === "number" ? raw[META_KEY] as number : 0;
-    for (const migration of migrations.filter((item) => item.version > version).sort((a, b) => a.version - b.version)) {
+    const version = typeof raw[META_KEY] === "number" ? (raw[META_KEY] as number) : 0;
+    for (const migration of migrations
+      .filter((item) => item.version > version)
+      .sort((a, b) => a.version - b.version)) {
       migration.migrate(restored);
     }
     (restored as unknown as Record<string, unknown>)[META_KEY] = Math.max(version, CURRENT_VERSION);

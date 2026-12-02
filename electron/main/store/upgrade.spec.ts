@@ -322,8 +322,15 @@ describe("上游歌词库迁移与校园版本兼容", () => {
   });
   it("版本3主动清空的作息不会因歌词版本4迁移重新导入旧品牌表", async () => {
     const { defaultSchoolConfig } = await import("@shared/school/schedule");
-    await write(path.join(state.appData, "SPlayer-Next", "app-data", "config", "settings.json"), original);
-    await write(target(), { __configVersion: 3, school: defaultSchoolConfig, localLyric: { repoDir: "D:/Lyrics" } });
+    await write(
+      path.join(state.appData, "SPlayer-Next", "app-data", "config", "settings.json"),
+      original,
+    );
+    await write(target(), {
+      __configVersion: 3,
+      school: defaultSchoolConfig,
+      localLyric: { repoDir: "D:/Lyrics" },
+    });
     const store = (await import("./index")).store;
     expect(store.get("school.breaks")).toEqual([]);
     expect(store.get("school.disabledDates")).toEqual([]);
@@ -333,7 +340,12 @@ describe("上游歌词库迁移与校园版本兼容", () => {
 });
 
 it("显式导入版本3备份也执行歌词迁移而不重置校园及插件字段", async () => {
-  const current = { ...structuredClone(original), __configVersion: 3, localLyric: { repoDir: "D:/ImportedLyrics", enableLocalTTMLOverride: false }, plugins: { perPlugin: { "carbonv.noise-limiter": { dynamicStrength: 92 } } } };
+  const current = {
+    ...structuredClone(original),
+    __configVersion: 3,
+    localLyric: { repoDir: "D:/ImportedLyrics", enableLocalTTMLOverride: false },
+    plugins: { perPlugin: { "carbonv.noise-limiter": { dynamicStrength: 92 } } },
+  };
   const store = (await import("./index")).store;
   store.replaceAll(current);
   expect(store.get("localLyric.repoDirs")).toEqual(["D:/ImportedLyrics"]);
