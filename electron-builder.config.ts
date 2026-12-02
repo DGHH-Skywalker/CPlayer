@@ -100,7 +100,7 @@ const config: Configuration = {
     icon: "public/icons/logo.ico",
     artifactName: "${productName}-${version}-${arch}-portable.${ext}",
     forceCodeSigning: false,
-    target: ["nsis", "zip"],
+    target: ["nsis", "portable", "zip"],
     protocols: [{ name: "Orpheus Protocol", schemes: ["orpheus"] }],
   },
   nsis: {

@@ -33,6 +33,7 @@ describe("便携模式路径解析", () => {
   beforeEach(() => {
     vi.resetModules();
     delete process.env.SPLAYER_PORTABLE;
+    delete process.env.PORTABLE_EXECUTABLE_DIR;
     tempRoot = mkdtempSync(path.join(tmpdir(), "splayer-portable-"));
     state.isPackaged = true;
     state.exePath = path.join(tempRoot, "SPlayer-Next.exe");
@@ -73,6 +74,16 @@ describe("便携模式路径解析", () => {
     expect(mod.isPortableMode).toBe(true);
     expect(process.env.SPLAYER_PORTABLE).toBe("1");
     expect(state.currentUserData).toBe(expected);
+  });
+
+  it("兼容旧版单文件便携启动器，升级后配置仍位于启动器旁", async () => {
+    const launchDirectory = path.join(tempRoot, "LegacyLauncher");
+    process.env.PORTABLE_EXECUTABLE_DIR = launchDirectory;
+    const mod = await import("./paths");
+    const expected = path.join(launchDirectory, "UserData");
+    expect(mod.isPortableMode).toBe(true);
+    expect(state.currentUserData).toBe(expected);
+    expect(existsSync(expected)).toBe(true);
   });
 
   it("未打包环境即使有哨兵也不启用便携模式", async () => {

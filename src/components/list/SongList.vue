@@ -530,6 +530,8 @@ defineExpose({
 });
 /** 需要选择歌单时再解析管理界面 */
 const loadPlaylistPickerDialog = () => import("@/components/modals/PlaylistPickerDialog.vue");
+/** 仅打开云盘纠错时加载搜索与匹配界面 */
+const loadCloudMatchDialog = () => import("@/components/modals/CloudMatchDialog.vue");
 </script>
 
 <template>
@@ -1117,6 +1119,6 @@ const loadPlaylistPickerDialog = () => import("@/components/modals/PlaylistPicke
     <!-- 编辑元数据 -->
     <TagEditorDialog v-model:open="tagEditorOpen" :track="tagEditorTrack" />
     <!-- 云盘歌曲信息纠错 -->
-    <CloudMatchDialog v-model:open="cloudMatchOpen" :track="cloudMatchTrack" />
+    <SAsyncDialog v-model:open="cloudMatchOpen" :loader="loadCloudMatchDialog" :track="cloudMatchTrack" />
   </div>
 </template>

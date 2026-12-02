@@ -105,6 +105,7 @@ jobs:
           path: |
             dist/*-setup.exe
             dist/*-portable.exe
+            dist/*-portable.zip
             dist/*.cplayer.zip
             dist/plugin-acceptance.json
             dist/startup-acceptance.json

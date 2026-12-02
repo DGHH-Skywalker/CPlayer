@@ -79,13 +79,13 @@ describe("校园配置从最早实现升级与重启", () => {
     const school = store.get("school");
     expect(school).toMatchObject(original.school);
     expect(school.bilibili.biliSongEnabled).toBe(false);
-    expect(await fs.readFile(target() + ".pre-v3.bak", "utf8")).toBe(text);
+    expect(await fs.readFile(target() + ".pre-v4.bak", "utf8")).toBe(text);
     store.set("system.uiZoom", 150);
     store.flushImmediate();
     store = await restart();
     expect(store.get("school")).toEqual(school);
     expect(store.get("system.uiZoom")).toBe(150);
-    expect(JSON.parse(await fs.readFile(target(), "utf8")).__configVersion).toBe(3);
+    expect(JSON.parse(await fs.readFile(target(), "utf8")).__configVersion).toBe(4);
   });
   it("现有哔哩Song开关及1.4系列插件设置随作息升级后继续保留", async () => {
     const current = {
@@ -270,7 +270,7 @@ describe("校园配置从最早实现升级与重启", () => {
     await fs.writeFile(target(), bytes);
     const store = (await import("./index")).store;
     expect(store.get("school")).toMatchObject(original.school);
-    expect(await fs.readFile(target() + ".pre-v3.bak")).toEqual(bytes);
+    expect(await fs.readFile(target() + ".pre-v4.bak")).toEqual(bytes);
   });
   it("跳过含显式损坏字段的新旧目录，不把默认空表当成恢复结果", async () => {
     const valid = path.join(state.appData, "SPlayer-Next", "app-data", "config", "settings.json");
@@ -296,5 +296,38 @@ describe("校园配置从最早实现升级与重启", () => {
     const store = (await import("./index")).store;
     expect(store.get("school")).toMatchObject(original.school);
     expect(store.persistenceStatus.path).toBe(target());
+  });
+});
+
+describe("上游歌词库迁移与校园版本兼容", () => {
+  it("已升级至校园版本3的配置继续执行歌词目录迁移且不丢插件和作息", async () => {
+    const current = {
+      ...structuredClone(original),
+      __configVersion: 3,
+      localLyric: { repoDir: "D:/SchoolLyrics", enableLocalTTMLOverride: true },
+      plugins: { perPlugin: { "carbonv.noise-limiter": { dynamicStrength: 87 } } },
+    };
+    const text = await write(target(), current);
+    let store = (await import("./index")).store;
+    expect(store.get("localLyric.repoDirs")).toEqual(["D:/SchoolLyrics"]);
+    expect(store.get("localLyric.enableLocalLyricOverride")).toBe(true);
+    expect(store.get("school")).toMatchObject(current.school);
+    expect(store.get("plugins.perPlugin")).toEqual(current.plugins.perPlugin);
+    expect(await fs.readFile(target() + ".pre-v4.bak", "utf8")).toBe(text);
+    store.flushImmediate();
+    store = await restart();
+    expect(store.get("localLyric.repoDirs")).toEqual(["D:/SchoolLyrics"]);
+    expect(store.get("school")).toMatchObject(current.school);
+    expect(JSON.parse(await fs.readFile(target(), "utf8")).__configVersion).toBe(4);
+  });
+  it("版本3主动清空的作息不会因歌词版本4迁移重新导入旧品牌表", async () => {
+    const { defaultSchoolConfig } = await import("@shared/school/schedule");
+    await write(path.join(state.appData, "SPlayer-Next", "app-data", "config", "settings.json"), original);
+    await write(target(), { __configVersion: 3, school: defaultSchoolConfig, localLyric: { repoDir: "D:/Lyrics" } });
+    const store = (await import("./index")).store;
+    expect(store.get("school.breaks")).toEqual([]);
+    expect(store.get("school.disabledDates")).toEqual([]);
+    expect(store.get("school.specialDates")).toEqual({});
+    expect(store.get("localLyric.repoDirs")).toEqual(["D:/Lyrics"]);
   });
 });

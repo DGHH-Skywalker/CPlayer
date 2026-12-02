@@ -12,5 +12,6 @@
     "native/audio-engine/src/output/wasapi/pcm.rs",
     "src/core/player/index.ts"
   ],
-  "reviewed": false
+  "reviewed": true,
+  "resolutionNotes": "已逐项结合上游与Cplayer实现，最终功能以Windows回归结果为准"
 }

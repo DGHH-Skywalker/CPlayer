@@ -671,7 +671,7 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
   const persistedSettings = JSON.parse(
     await readFile(resolve(configDirectory, "settings.json"), "utf8"),
   );
-  assert.equal(persistedSettings.__configVersion, 3);
+  assert.equal(persistedSettings.__configVersion, 4);
   assert.equal(persistedSettings.lyric.amllDbServer, customLyricServer);
   assert.deepEqual(
     JSON.parse(await readFile(resolve(legacyDirectory, "settings.json"), "utf8")),

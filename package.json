@@ -2,7 +2,7 @@
   "name": "carbonv_player",
   "productName": "Cplayer",
   "desktopName": "app.carbonv.player",
-  "version": "1.4.2",
+  "version": "1.4.3-dev.0",
   "description": "CarbonVPlayer 校园课间点歌与 B 站 MV 桌面播放器",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
@@ -77,7 +77,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@applemusic-like-lyrics/core": "^0.7.2",
+    "@applemusic-like-lyrics/core": "^0.6.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@electron/rebuild": "^4.2.1",
