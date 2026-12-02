@@ -91,7 +91,7 @@ describe("更新配置入口", () => {
 it.each(["D:\\Lyrics", ""])("迁移旧版歌词库目录 %j 和开关", (repoDir) => {
   const localLyric = { repoDir, enableLocalTTMLOverride: !!repoDir };
   const config = deepMerge(defaultSystemConfig, { localLyric });
-  migrations.find((migration) => migration.version === 3)!.migrate(config);
+  migrations.find((migration) => migration.version === 4)!.migrate(config);
   expect(config.localLyric).toEqual({
     repoDirs: repoDir ? [repoDir] : [],
     enableLocalLyricOverride: !!repoDir,

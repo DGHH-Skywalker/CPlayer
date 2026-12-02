@@ -494,3 +494,32 @@ it("标签写入的停止等待期间上课，下一课间不能恢复旧曲目"
   expect(mocks.load).not.toHaveBeenCalled();
   expect(mocks.play).not.toHaveBeenCalled();
 });
+
+it("上课后源失效不能触发重新取址或加载", async () => {
+  const { schoolState } = await import("@/stores/school");
+  schoolState.value = { ...schoolState.value, phase: "CLASS", pendingClear: "class", config: { ...schoolState.value.config, scheduleEnabled: true } };
+  expect(await player.recoverFromSourceFailure({ error: "MEDIA_URL_EXPIRED", position: resumePosition, httpStatus: 403 })).toBe(false);
+  expect(await player.reloadCurrentTrack(true)).toBe(false);
+  expect(mocks.request).not.toHaveBeenCalled();
+  expect(mocks.load).not.toHaveBeenCalled();
+  expect(mocks.play).not.toHaveBeenCalled();
+});
+
+it("换源取址期间上课，即使渲染代次尚未推进也拒绝加载迟到地址", async () => {
+  await player.play();
+  mocks.play.mockClear();
+  let finish!: (value: unknown) => void;
+  mocks.request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const recovery = events.handleEvent(sourceFailure);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(mocks.request).toHaveBeenCalled();
+  const { schoolState } = await import("@/stores/school");
+  schoolState.value = { ...schoolState.value, phase: "CLASS", pendingClear: "class", config: { ...schoolState.value.config, scheduleEnabled: true } };
+  status.state = "stopped";
+  status.trackLoading = false;
+  finish({ data: [{ url: newUrl, freeTrialInfo: null }] });
+  await recovery;
+  expect(mocks.load).not.toHaveBeenCalled();
+  expect(mocks.play).not.toHaveBeenCalled();
+  expect(status.state).toBe("stopped");
+});
