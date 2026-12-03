@@ -40,13 +40,13 @@ jobs:
       - name: Verify release and assemble isolated kit
         shell: python
         run: |
-          import hashlib, json, pathlib, shutil, zipfile
+          import hashlib, json, os, pathlib, shutil, zipfile
           source = pathlib.Path('dist/field-input')
           root = pathlib.Path('dist/field-kit')
-          sums = dict((line.split('  ', 1)[1], line.split('  ', 1)[0]) for line in (source/'SHA256SUMS.txt').read_text().splitlines())
+          sums = dict((line.split('  ', 1)[1], line.split('  ', 1)[0]) for line in (source/'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines())
           name = 'Cplayer-1.5.0-x64-portable.zip'
           assert hashlib.sha256((source/name).read_bytes()).hexdigest() == sums[name]
-          provenance = json.loads((source/'release-provenance.json').read_text())
+          provenance = json.loads((source/'release-provenance.json').read_text(encoding='utf-8'))
           assert hashlib.sha256((source/'release-provenance.json').read_bytes()).hexdigest() == sums['release-provenance.json']
           assert provenance['version'] == '1.5.0'
           assert provenance['commit'] == '47c1b670d0037c054a97464eed4fb6f69952a7d3'
@@ -61,8 +61,8 @@ jobs:
           shutil.copyfile('scripts/field/Start.cmd', root/'Start.cmd')
           shutil.copyfile('docs/windows-field-acceptance.md', root/'README.zh-CN.md')
           files = {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ['app/Cplayer.exe','app/resources/app.asar','app/resources/native/audio-capture.node']}
-          manifest = {'version':'1.5.0','commit':provenance['commit'],'files':files,'seed':{'__configVersion':4,'system':{'onboardingCompleted':True,'agreedAgreementVersion':3}}}
-          (root/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          manifest = {'version':'1.5.0','commit':provenance['commit'],'kitCommit':os.environ['GITHUB_SHA'],'files':files,'seed':{'__configVersion':4,'system':{'onboardingCompleted':True,'agreedAgreementVersion':3}}}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n', encoding='utf-8')
       - name: Launch fixed packaged Electron in Node mode and verify profile isolation
         shell: pwsh
         run: |

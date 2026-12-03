@@ -25,6 +25,8 @@ const checks = Object.fromEntries(
 const report = {
   version: manifest.version,
   sourceCommit: manifest.commit,
+  kitCommit: manifest.kitCommit,
+  mode: checkOnly ? "preflight" : "field",
   windows: release(),
   startedAt: Date.now(),
   checks,
