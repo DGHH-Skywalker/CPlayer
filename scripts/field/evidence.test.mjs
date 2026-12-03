@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assessAudio, findSleepBoundary, summarize, pcmStats } from "./evidence.mjs";
+import { assessAudio, findSleepBoundary, summarize, pcmStats, makeWave } from "./evidence.mjs";
 
 test("空回采和原本静音不能冒充音频截止", () => {
   assert.equal(
@@ -64,4 +64,17 @@ test("原始 PCM 仅转成统计值，异常样本拒绝使用", () => {
   assert.deepEqual(pcmStats(Buffer.alloc(0)), { samples: 0, rms: null });
   data.writeFloatLE(Number.NaN);
   assert.equal(pcmStats(data).samples, 0);
+});
+
+test("静音基准流的全部样本确实为零，测试音幅度受限", () => {
+  const silent = makeWave(1, 0);
+  assert.equal(silent.length, 44 + 44100 * 2);
+  assert.equal(silent.toString("ascii", 0, 4), "RIFF");
+  assert.equal(silent.readUInt32LE(40), 44100 * 2);
+  assert.ok(silent.subarray(44).every((byte) => byte === 0));
+  const tone = makeWave(1, 0.05);
+  let peak = 0;
+  for (let i = 44; i < tone.length; i += 2) peak = Math.max(peak, Math.abs(tone.readInt16LE(i)));
+  assert.ok(peak > 0 && peak <= 1639);
+  assert.throws(() => makeWave(1, 1));
 });

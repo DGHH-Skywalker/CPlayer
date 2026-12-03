@@ -72,3 +72,42 @@ export const pcmStats = (buffer) => {
   }
   return { samples, rms: samples ? Math.sqrt(energy / samples) : null };
 };
+
+/**
+ * 生成低幅度测试音或纯零 PCM，让回采有时钟但不制造额外声音
+ * @param seconds - 持续秒数
+ * @param amplitude - 浮点幅度，零表示静音基准流
+ * @returns 标准 44.1kHz 单声道 PCM WAV
+ */
+export const makeWave = (seconds, amplitude) => {
+  if (
+    !Number.isSafeInteger(seconds) ||
+    seconds < 1 ||
+    seconds > 300 ||
+    !Number.isFinite(amplitude) ||
+    amplitude < 0 ||
+    amplitude > 0.1
+  )
+    throw new Error("非法测试音参数");
+  const frames = 44100 * seconds,
+    wav = Buffer.alloc(44 + frames * 2);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(44100, 24);
+  wav.writeUInt32LE(88200, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(frames * 2, 40);
+  if (amplitude)
+    for (let i = 0; i < frames; i++)
+      wav.writeInt16LE(
+        Math.round(Math.sin((i * 2 * Math.PI * 440) / 44100) * 32767 * amplitude),
+        44 + i * 2,
+      );
+  return wav;
+};
