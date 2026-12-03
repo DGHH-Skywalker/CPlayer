@@ -2,6 +2,11 @@ name: Cplayer Windows field acceptance kit
 
 on:
   workflow_dispatch:
+  push:
+    branches: [dev, test/windows-field-acceptance]
+    paths:
+      - "scripts/field/**"
+      - ".github/workflows/carbonv-field-acceptance.yml"
   pull_request:
     paths:
       - "scripts/field/**"
