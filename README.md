@@ -6,9 +6,9 @@ Windows-first desktop music requests, school break scheduling and Bilibili MV pl
 
 ## Download
 
-Use the Windows x64 **setup** installer or single-file **portable** EXE from [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest). Verify the download with `SHA256SUMS.txt` from the same release. Mainland mirror links are listed in each release; they are third-party download proxies.
+Use the Windows x64 **setup** installer, single-file **portable** EXE or unpacked **portable ZIP** from [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest). Verify the download with `SHA256SUMS.txt` from the same release. Mainland mirror links are listed in each release; they are third-party download proxies.
 
-Current release: [Cplayer v1.4.2](docs/releases/v1.4.2.md), with verified Windows x64 installer and portable download mirrors. Keep the adjacent `UserData` directory when upgrading or moving the portable EXE.
+Current release: [Cplayer v1.5.0](docs/releases/v1.5.0.md), with upstream playback recovery, expanded lyric support and portable ZIP packaging. Keep the adjacent `UserData` directory when upgrading or moving a portable installation.
 
 ## Features
 
@@ -48,7 +48,7 @@ GitHub Actions runs the checks, builds native modules and Windows packages, laun
 
 AGPL-3.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE.md). Original contributions retain their authors' copyrights. The bundled Core retains its [MIT license](vendor/bilikit/LICENSE) and [brand asset terms](vendor/bilikit/BRAND-ASSETS.md). Music, videos and platform accounts remain subject to their providers' rules.
 
-[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.2](docs/releases/v1.4.2.md)
+[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.5.0](docs/releases/v1.5.0.md)
 
 [渐进启动与按需加载](docs/startup-loading.md)：先准备播放与歌词，优先分发历史歌曲恢复，设置和非核心弹窗按点击加载。
 

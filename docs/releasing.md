@@ -4,7 +4,7 @@
 
 ## 工作流
 
-- **Cplayer Windows**：类型、Lint、单元测试、文档、真实 Electron / DPI、Rust 原生构建、NSIS / portable、实际便携版启动检查。它同时作为可复用工作流供正式发布调用
+- **Cplayer Windows**：类型、Lint、单元测试、文档、真实 Electron / DPI、Rust 原生构建、NSIS / portable EXE / portable ZIP、实际便携版启动检查。它同时作为可复用工作流供正式发布调用
 - **Cplayer Release**：验证标签与版本一致，调用完整 Windows 流程，核对构建提交及验收结果，生成源码、归属许可、来源与 SHA-256 附件，上传完整草稿后转为正式 Release
 - **Cplayer Windows browser acceptance**：按需在全新匿名会话验证真实站点，保留截图与 JSON；站点接口与网络可用性单独记录
 - **Cplayer Documentation**：构建文档并保留 artifact，不自动部署到未配置的 Pages 站点
@@ -28,7 +28,7 @@ gh workflow run release.yml --ref dev -f tag=v1.3.0
 
 ## 附件与镜像
 
-提供 setup、portable、NoiseLimiter 插件 ZIP、源码 ZIP、归属许可 ZIP、acceptance-result.json、release-provenance.json 与 SHA256SUMS.txt。原始许可及版权声明见仓库根目录 LICENSE、NOTICE.md 和 vendor/bilikit。
+提供 setup、portable EXE、portable ZIP、NoiseLimiter 插件 ZIP、源码 ZIP、归属许可 ZIP、acceptance-result.json、release-provenance.json 与 SHA256SUMS.txt。原始许可及版权声明见仓库根目录 LICENSE、NOTICE.md 和 vendor/bilikit。
 
 大陆镜像采用第三方公开 GitHub 下载代理，链接写入对应发布说明。发布后应从镜像实际下载程序，并与原始 Release 的 SHA-256 核对。运行环境中的连通性不能保证所有大陆网络运营商均可访问，可在说明中提供备用线路。
 

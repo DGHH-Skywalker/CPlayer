@@ -87,9 +87,16 @@ export const assembleRelease = (input, output, cwd = process.cwd()) => {
   const binaries = names.map((name) => unique(name));
   for (const path of binaries)
     assert.equal(readFileSync(path).subarray(0, 2).toString(), "MZ", "Invalid Windows executable");
+  const portableZip = unique(`Cplayer-${pkg.version}-x64-portable.zip`);
+  assert.equal(
+    readFileSync(portableZip).subarray(0, 4).toString("hex"),
+    "504b0304",
+    "Invalid portable ZIP",
+  );
   const destination = resolve(output);
   mkdirSync(destination);
   for (const path of binaries) copyFileSync(path, join(destination, basename(path)));
+  copyFileSync(portableZip, join(destination, basename(portableZip)));
   copyFileSync(pluginZip, join(destination, basename(pluginZip)));
   copyFileSync(acceptancePath, join(destination, "acceptance-result.json"));
   execFileSync(

@@ -63,6 +63,7 @@ const fixture = () => {
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   for (const kind of ["setup", "portable"])
     writeFileSync(join(input, `Cplayer-1.4.0-x64-${kind}.exe`), "MZfixture");
+  writeFileSync(join(input, "Cplayer-1.4.0-x64-portable.zip"), "PK\x03\x04fixture");
   writeFileSync(
     join(input, "build-provenance.json"),
     JSON.stringify({
@@ -99,6 +100,7 @@ test("发布附件包含对应源码、许可与准确校验值", () => {
     const result = assembleRelease(f.input, f.output, f.root);
     assert.equal(result.version, "1.4.0");
     assert.ok(result.files.includes("CarbonVPlayer-1.4.0-source.zip"));
+    assert.ok(result.files.includes("Cplayer-1.4.0-x64-portable.zip"));
     const sums = readFileSync(join(f.output, "SHA256SUMS.txt"), "utf8").trim().split("\n");
     for (const line of sums) {
       const [digest, name] = line.split("  ");
@@ -145,6 +147,26 @@ test("缺少安装包时拒绝发布", () => {
   try {
     rmSync(join(f.input, "Cplayer-1.4.0-x64-setup.exe"));
     assert.throws(() => assembleRelease(f.input, f.output, f.root), /Missing or duplicate asset/);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("缺少免安装 ZIP 时拒绝发布", () => {
+  const f = fixture();
+  try {
+    rmSync(join(f.input, "Cplayer-1.4.0-x64-portable.zip"));
+    assert.throws(() => assembleRelease(f.input, f.output, f.root), /Missing or duplicate asset/);
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("免安装 ZIP 文件损坏时拒绝发布", () => {
+  const f = fixture();
+  try {
+    writeFileSync(join(f.input, "Cplayer-1.4.0-x64-portable.zip"), "invalid");
+    assert.throws(() => assembleRelease(f.input, f.output, f.root), /Invalid portable ZIP/);
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

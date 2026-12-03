@@ -198,3 +198,9 @@ NoiseLimiter 1.1.0 移除模式和基础强度控件，只保留动态压制；R
 修复自动调度与校园首页开关耦合、截止被保存或展示异常阻断、确认清理失败错误解锁；新增旧品牌作息恢复、版本3备份与损坏文件保护。拆分后台歌曲与普通浏览视图，新增公开元数据/封面与代次受控回写、完整底栏控制和真实后台测试。校园/插件设置统一S组件，新增时间/日期选择器、按日编辑隔离与恢复确认。Windows正式包增加真实分钟边界及迁移/重启验收，真实网页增加封面字节解码与最高强度模式。
 
 正式发布提交 `9418ba597d17037254585c32b1c9716f3ddab763`，[完整文件差异](https://github.com/DGHH-Skywalker/CPlayer/compare/v1.4.1...v1.4.2)。主要改动位于 `electron/main/services/school*.ts`、`electron/main/store/legacySchool.ts` 与 `upgrade.spec.ts`、`src/services/schoolScheduleBridge.ts`、`src/stores/queue.ts`、`bilibiliSongPlayback.ts` / `bilibiliSongMetadata.ts` / `bilibiliSession.ts`、前端 `bilibiliSongMetadata.ts`、`STimePicker.vue` / `SDatePicker.vue`、校园和插件设置组件，以及 Electron、Windows 便携版与发布校验脚本。公开接口受限时从独立后台文档补齐封面，并作废旧任务回写。最终构建、现场限制和附件摘要见 [测试记录](testing.md) 与 [发布说明](releases/v1.4.2.md)。
+
+## v1.5.0
+
+同步上游截至 `4f6dab8e760eed52d4f449e492d5aea8b85c2995` 的 56 个提交，整合过期音源恢复、歌词库多目录、多格式和竖排桌面歌词、AMLL 0.7.2 背景、显式内容标记、WASAPI 有效位宽及云盘元数据匹配。保留校园硬截止、FIFO、后台哔哩Song、NoiseLimiter 与按需加载；歌词迁移使用配置版本 4，兼容校园版本 3 和旧备份导入。
+
+新增免安装 ZIP、独立无损压缩步骤、ZIP 内容与便携标记回归及 Windows 正式包启动后 60 秒内存对比。正式发布附件强制包含 ZIP，并核对来源、校验值及便携程序验收。详见 [集成审查](upstream-sync-2026-12-02.md) 和 [发布说明](releases/v1.5.0.md)。

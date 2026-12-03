@@ -6,9 +6,9 @@
 
 ## 下载与安装
 
-在 [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest) 下载 Windows x64 安装包（setup）或单文件便携版（portable）。每次发布均附源码、构建来源和 `SHA256SUMS.txt`。中国大陆镜像地址列在对应 Release 中；镜像为第三方下载代理，请使用同一版本的校验值核对文件。
+在 [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest) 下载 Windows x64 安装包（setup）、单文件便携版（portable EXE）或免安装 ZIP。每次发布均附源码、构建来源和 `SHA256SUMS.txt`。中国大陆镜像地址列在对应 Release 中；镜像为第三方下载代理，请使用同一版本的校验值核对文件。
 
-当前版本：[Cplayer v1.4.2](docs/releases/v1.4.2.md)，Windows x64 安装包和便携版均已完成构建、程序验收及大陆代理完整下载校验。便携升级请保留 EXE 同级的 `UserData` 文件夹。
+当前版本：[Cplayer v1.5.0](docs/releases/v1.5.0.md)，同步上游播放恢复、歌词能力及兼容性改进，新增免安装 ZIP。便携升级请保留程序同级的 `UserData` 文件夹，课表和其他配置继续迁移保留。
 
 ## 主要功能
 
@@ -52,7 +52,7 @@ pnpm build:win --x64 --publish never
 
 遵循 [AGPL-3.0](LICENSE)，原作者和贡献者保留各自代码版权，来源见 [NOTICE](NOTICE.md)。Core 保留 [MIT 许可](vendor/bilikit/LICENSE) 及 [品牌资产条款](vendor/bilikit/BRAND-ASSETS.md)。平台商标、音乐与视频内容归相应权利人所有。
 
-[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.4.2](docs/releases/v1.4.2.md)
+[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.5.0](docs/releases/v1.5.0.md)
 
 [渐进启动与按需加载](docs/startup-loading.md)：先准备播放与歌词，优先分发历史歌曲恢复，设置和非核心弹窗按点击加载。
 

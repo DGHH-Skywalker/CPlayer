@@ -4,6 +4,7 @@ Windows x64 builds are available from [GitHub Releases](https://github.com/DGHH-
 
 - `Cplayer-<version>-x64-setup.exe`: installer
 - `Cplayer-<version>-x64-portable.exe`: portable app
+- `Cplayer-<version>-x64-portable.zip`: unpack-and-run portable app; keep `.portable` and `UserData`
 - `CarbonVPlayer-<version>-source.zip`: corresponding source
 - `SHA256SUMS.txt`: checksums
 
