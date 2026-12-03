@@ -4,6 +4,7 @@
 
 - `Cplayer-<版本>-x64-setup.exe`：Windows x64 安装包
 - `Cplayer-<版本>-x64-portable.exe`：单文件便携版
+- `Cplayer-<版本>-x64-portable.zip`：解压即用便携版，保留 `.portable` 标记及 `UserData` 目录
 - `CarbonVPlayer-<版本>-source.zip`：对应版本完整源码
 - `SHA256SUMS.txt`：SHA-256 校验文件
 
