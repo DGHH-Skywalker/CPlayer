@@ -295,3 +295,23 @@ v1.4.1 最终发行：[45808171867](https://github.com/DGHH-Skywalker/CPlayer/ac
 增强与最高强度样本 1920×1080；关闭 no-login 和关闭 Core 为 640×360。四组未登录、readyState=4、真实封面 26908 字节 / 300×300 JPEG、片尾 ended=1 后保持暂停；100 强度峰值 0.0158489328。Windows 正式包启动页面时钟为 bootstrap 156 ms、player-ready 573 ms、app-mounted 625 ms、startup-complete 1010 ms，属于单次 CI 页面样本，不是双击到可用的计时。
 
 下载与校验文件见 `dist/release-v1.4.2/`，摘要与镜像见 [发布记录](releases/v1.4.2.md)。Windows runner 没有音频输出端点，nativeAudio.verified=false；实体扬声器、真实休眠/恢复、账号交互、多显示器及安装/卸载向导人工流程仍未验收，不能以 CI 成功代替。
+
+## v1.5.0 正式发行（2026-12-03）
+
+源码提交 `47c1b670d0037c054a97464eed4fb6f69952a7d3`，标签 `v1.5.0`；[正式发布工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47040342281) 与 [四模式真实网站验收](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47040345590) 已通过。890 项 Web、53 项 Node、9 项发布工具与资源校验、Windows 原生音频 134 项通过（4 项忽略），安装包、两种便携包、文档、DPI 与正式程序验收完成。
+
+正式程序的课间结束清空确认延迟为 54 ms，队列落盘为空且旧任务不能恢复；重启保留课表与旧配置。此值为软件确认观察，不代表实体扬声器声学截止。Windows 启动 60 秒采样：固定 v1.4.2 为 438 MiB，本版本为 432 MiB，工作集取整之和变化 -6 MiB。
+
+真实网站普通增强组首次收到 B 站“出错啦”页面，未加载视频；同一源码重试通过。其他三组首次通过。失败记录保留在 [首次验收](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47040345590/attempts/1)，最终结果不覆盖外部站点可用性的限制。
+
+全部 9 个 Release 附件已完整下载并与 SHA256SUMS、GitHub 摘要核对；源码 ZIP 的提交和版本、固定 WASM、构建来源及 ZIP 便携标记一致。以下三份程序均已从 gh-proxy.org 完整下载并核对原始附件摘要；不保证所有大陆运营商与时段的可达性。
+
+| 文件                             |    字节数 | SHA-256                                                            |
+| -------------------------------- | --------: | ------------------------------------------------------------------ |
+| `Cplayer-1.5.0-x64-setup.exe`    | 122546758 | `5ac5f8585a84ba18e3bff4d5de2082bc10d7bc785113e76a0b784cd593890c7b` |
+| `Cplayer-1.5.0-x64-portable.exe` | 110923090 | `1217904eb351946ec52f81c4ad26cf7255153615a2fe1cb6e55854328739ffaa` |
+| `Cplayer-1.5.0-x64-portable.zip` | 162956582 | `65518e90e1893fa7c803f7f5e7c8c5fb6b8ca9c8a659754ebcd0bb8f5d5d3338` |
+
+下载核验记录位于 `dist/release-v1.5.0/verification-result.json` 与 `mirror-verification.json`。公开附件中的 `release-provenance.json` 和 `acceptance-result.json` 保留构建与程序验收证据。后续仅更新验收文档，发行标签及构建附件保持不变。
+
+Windows runner 没有实体音频输出端点，`nativeAudio.verified=false`；实体扬声器、真实休眠恢复、真实账号与多显示器/安装向导人工交互仍未验收，不能以 CI 成功替代。完整发布说明见 [v1.5.0](releases/v1.5.0.md)。
