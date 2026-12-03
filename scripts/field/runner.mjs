@@ -12,6 +12,8 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { assessAudio, findSleepBoundary, pcmStats, summarize } from "./evidence.mjs";
 
+// 控制器校验和复制 ASAR 原始字节，不展开 Electron 的虚拟文件系统
+process.noAsar = true;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
 const checkOnly = process.argv.includes("--check");
