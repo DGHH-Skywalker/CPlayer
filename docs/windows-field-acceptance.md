@@ -31,3 +31,9 @@
 本工具不修改已发布的 1.5.0 程序、标签或原始发行附件。现场尚未执行的项目仍须对应 Windows 电脑和本人会话，不能以本工具的预检通过代替。
 
 维护者可手动运行同一工作流并勾选 `publish-kit`：预检通过后才上传独立现场 ZIP 与独立校验文件，拒绝覆盖已存在但摘要不同的附件。普通分支和 PR 检查只有读取权限，不自动公开补充附件。
+
+## 已发布补充包
+
+[大陆代理下载](https://gh-proxy.org/https://github.com/DGHH-Skywalker/CPlayer/releases/download/v1.5.0/Cplayer-1.5.0-field-kit.zip) 已完整下载核验，大小 159949936 字节，SHA-256 为 `7e6baf669c46efe9bb10e66e7a42554487998586641df8d08a8d0f6880c1258c`。网络可达性随地区与运营商变化。
+
+[Windows 构建与补充发布](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47114811191) 的证据测试、打包程序预检、模块加载、数据隔离和目录清理已通过；CI 报告 mode=preflight，六项现场检查仍全部未验证。实际程序提交为 `47c1b670d0037c054a97464eed4fb6f69952a7d3`，工具源码提交为 `2aaa50de2f64d0d8fb0df98759e5d59ed589a842`。

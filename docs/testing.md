@@ -321,3 +321,5 @@ Windows runner 没有实体音频输出端点，`nativeAudio.verified=false`；�
 新增固定 1.5.0 程序的独立验收工具，使用临时 UserData，分开记录自动回采、人工听觉、真实电源日志、本人账号、多显示器与安装向导声明。空样本不能当静音、时钟跳变不能当睡眠、网页缩放不能当物理跨 DPI，CI 预检不能当六项现场已通过。使用步骤见 [Windows 现场验收](windows-field-acceptance.md)。
 
 证据计算及测试音定向测试 7 项、脚本语法、ESLint 与 Prettier 本地通过；Windows 工具预检由 [专用工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-field-acceptance.yml) 执行。现场结果仍等待对应设备与本人操作，不覆盖 1.5.0 已发布标签和附件。
+
+最终工具预检与补充发布 [47114811191](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47114811191) 全通过：真实固定版本启动、原生采集模块加载、Windows 数据隔离和临时目录清理通过，七项证据/测试音回归通过。公开现场 ZIP 与独立校验文件已下载，ZIP 内程序、ASAR 和原生模块摘要一致；大陆代理 ZIP 完整下载核验通过，159949936 字节，SHA-256 `7e6baf669c46efe9bb10e66e7a42554487998586641df8d08a8d0f6880c1258c`。原始九个附件摘要保持不变，另有两个现场补充附件。预检报告的六项现场检查仍未执行，明确保持未验证，见 [现场说明](windows-field-acceptance.md)。

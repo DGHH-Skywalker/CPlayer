@@ -37,3 +37,9 @@ gh workflow run release.yml --ref dev -f tag=v1.3.0
 ## 固定 DSP 资源
 
 使用 Rust 1.100.0，Linux / WSL 中先执行 `rustup target add wasm32-unknown-unknown --toolchain 1.100.0`，再用该工具链运行 `pnpm build:dynamics`。提交固定 WASM 与包含源码/产物 SHA-256 的清单。Release prepare 在 Linux 重建并比对；Windows 仅验证源码与资源摘要，不因编译宿主路径差异生成另一份资源。打包仍严格检查资源摘要与标签源码一致，不能为通过发布而移除该校验。
+
+## 现场验收补充附件
+
+`carbonv-field-acceptance.yml` 默认只做固定 1.5.0 的隔离预检。维护者显式手动勾选 `publish-kit` 后，只有预检成功才在具有写权限的独立 job 中发布 `Cplayer-1.5.0-field-kit.zip` 和 `FIELD-KIT-SHA256.txt`。普通分支与 PR 检查只有读取权限。程序身份、原始标签及九个原始附件不变；不修改原始 SHA256SUMS，补充文件使用独立摘要。
+
+同名补充附件存在且摘要不符时拒绝覆盖。工具更新需要另定补充文件名并记录来源，不能静默替换已有工具。现场报告只在本人测试机生成，不自动上传；CI 的预检报告必须保留全部六项现场未验证。
