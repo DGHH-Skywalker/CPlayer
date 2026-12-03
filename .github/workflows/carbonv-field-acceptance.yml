@@ -75,6 +75,7 @@ jobs:
           if ($reports.Count -ne 1) { throw "缺少唯一验收报告" }
           $report = Get-Content $reports[0] -Raw | ConvertFrom-Json
           if ($report.preflight.status -ne 'passed' -or -not $report.isolatedProfile) { throw "隔离检查失败" }
+          if ($report.cleanup) { throw "临时测试目录未清理，不能完成预检" }
           if ($report.summary.complete -or $report.summary.outstanding.Count -ne 6) { throw "CI 不得伪造六项现场检查已通过" }
       - name: Upload reusable field kit and honest preflight report
         if: success()

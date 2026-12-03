@@ -174,7 +174,7 @@ const closeApp = async () => {
     /* 退出会先关闭调试通道 */
   }
   socket?.close();
-  await delay(1500);
+  for (let i = 0; child && child.exitCode == null && i < 40; i++) await delay(250);
   if (child && child.exitCode == null) {
     try {
       execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
@@ -186,11 +186,12 @@ const closeApp = async () => {
   client = undefined;
   socket = undefined;
 };
+/** 从验收包加载采集模块，避免 DLL 文件锁阻止临时登录目录删除 */
+const captureModule = () =>
+  createRequire(import.meta.url)(join(root, "app/resources/native/audio-capture.node"));
 /** 采集默认设备的数字回采，只保留数量和 RMS */
 const capture = async () => {
-  nativeCapture = new (createRequire(import.meta.url)(
-    join(working, "app/resources/native/audio-capture.node"),
-  ).AudioCaptureSession)();
+  nativeCapture = new (captureModule().AudioCaptureSession)();
   let timer;
   try {
     return await new Promise((done, reject) => {
@@ -476,10 +477,7 @@ try {
   report.preflight = {
     status: "passed",
     isolatedProfile: true,
-    captureModule:
-      typeof createRequire(import.meta.url)(
-        join(working, "app/resources/native/audio-capture.node"),
-      ).AudioCaptureSession === "function",
+    captureModule: typeof captureModule().AudioCaptureSession === "function",
   };
 } catch (error) {
   report.error = error.message;
@@ -496,6 +494,10 @@ try {
     );
   report.finishedAt = Date.now();
   report.summary = summarize(checks);
+  if (report.cleanup || report.error) {
+    report.summary.complete = false;
+    process.exitCode = 1;
+  }
   if (report.summary.failed.length) process.exitCode = 1;
   const output = join(root, `field-result-${Date.now()}.json`);
   await writeFile(output, JSON.stringify(report, null, 2) + "\n");
