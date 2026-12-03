@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir, release } from "node:os";
@@ -144,9 +144,19 @@ const launch = async () => {
         expected: p.url.toLowerCase().startsWith(expected),
       }));
       const page = available.find(
-        (p) => p.type === "page" && p.url.toLowerCase().startsWith(expected),
+        (p) =>
+          p.type === "page" &&
+          p.url.startsWith("file:///") &&
+          p.url.split("#")[0].endsWith("/resources/app.asar/out/renderer/index.html"),
       );
       if (page) {
+        const file = fileURLToPath(page.url);
+        const archive = file.slice(0, file.indexOf(".asar") + 5);
+        assert.equal(
+          (await realpath(archive)).toLowerCase(),
+          (await realpath(join(working, "app/resources/app.asar"))).toLowerCase(),
+          "调试目标不属于测试副本",
+        );
         client = await connect(page.webSocketDebuggerUrl);
         socket = client.ws;
         stage = "验证隔离配置路径";
@@ -154,8 +164,10 @@ const launch = async () => {
           "window.api?.config?.persistenceStatus().then(s=>s.path)",
         );
         assert.equal(
-          resolve(path).toLowerCase(),
-          join(working, "app/UserData/app-data/config/settings.json").toLowerCase(),
+          (await realpath(path)).toLowerCase(),
+          (
+            await realpath(join(working, "app/UserData/app-data/config/settings.json"))
+          ).toLowerCase(),
           "未进入隔离测试数据目录",
         );
         stage = "等待应用挂载";
