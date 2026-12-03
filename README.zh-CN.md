@@ -59,3 +59,5 @@ pnpm build:win --x64 --publish never
 DSP 浏览器资源固定分发，应用构建仅校验；修改 DSP 时在 Linux / WSL 安装 `wasm32-unknown-unknown` 后运行 `pnpm build:dynamics`，提交 WASM 和清单。正式 Release 会在 Linux CI 重建核对。
 
 [配置升级与恢复](docs/configuration-upgrade.md)：自动迁移已知旧品牌目录的作息，保留备份；便携升级请保留同级 `UserData`。自动调度独立于校园首页开关，哔哩Song 后台播放不因搜索、切页或隐藏窗口暂停，并显示视频封面。
+
+[Windows 现场验收工具](docs/windows-field-acceptance.md)：使用独立测试目录验证扬声器、真实休眠、账号与跨 DPI；未执行项目保留未验证。

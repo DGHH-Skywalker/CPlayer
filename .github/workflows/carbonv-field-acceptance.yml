@@ -1,0 +1,153 @@
+name: Cplayer Windows field acceptance kit
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish-kit:
+        description: Publish separate field kit assets to v1.5.0 without replacing application assets
+        type: boolean
+        default: false
+  push:
+    branches: [dev, test/windows-field-acceptance]
+    paths:
+      - "scripts/field/**"
+      - ".github/workflows/carbonv-field-acceptance.yml"
+  pull_request:
+    paths:
+      - "scripts/field/**"
+      - ".github/workflows/carbonv-field-acceptance.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: field-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare-and-check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.1
+      - name: Test evidence and script syntax
+        shell: bash
+        run: |
+          node --test scripts/field/evidence.test.mjs
+          node --check scripts/field/runner.mjs
+      - name: Download fixed public release
+        shell: bash
+        run: |
+          mkdir -p dist/field-input
+          gh release download v1.5.0 --repo DGHH-Skywalker/CPlayer --dir dist/field-input \
+            --pattern 'Cplayer-1.5.0-x64-portable.zip' --pattern SHA256SUMS.txt --pattern release-provenance.json
+      - name: Verify release and assemble isolated kit
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, shutil, zipfile
+          source = pathlib.Path('dist/field-input')
+          root = pathlib.Path('dist/field-kit')
+          sums = dict((line.split('  ', 1)[1], line.split('  ', 1)[0]) for line in (source/'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines())
+          name = 'Cplayer-1.5.0-x64-portable.zip'
+          assert hashlib.sha256((source/name).read_bytes()).hexdigest() == sums[name]
+          provenance = json.loads((source/'release-provenance.json').read_text(encoding='utf-8'))
+          assert hashlib.sha256((source/'release-provenance.json').read_bytes()).hexdigest() == sums['release-provenance.json']
+          assert provenance['version'] == '1.5.0'
+          assert provenance['commit'] == '47c1b670d0037c054a97464eed4fb6f69952a7d3'
+          assert provenance['acceptance']['success']
+          with zipfile.ZipFile(source/name) as archive:
+              assert {'.portable','UserData/','Cplayer.exe'} <= set(archive.namelist())
+              assert all(not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts for n in archive.namelist())
+              archive.extractall(root/'app')
+          (root/'tools').mkdir(parents=True)
+          for name in ['runner.mjs','evidence.mjs']:
+              shutil.copyfile(pathlib.Path('scripts/field')/name, root/'tools'/name)
+          shutil.copyfile('scripts/field/Start.cmd', root/'Start.cmd')
+          shutil.copyfile('docs/windows-field-acceptance.md', root/'README.zh-CN.md')
+          files = {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ['app/Cplayer.exe','app/resources/app.asar','app/resources/native/audio-capture.node','app/resources/native/audio-engine.node']}
+          manifest = {'version':'1.5.0','commit':provenance['commit'],'kitCommit':os.environ['GITHUB_SHA'],'files':files,'seed':{'__configVersion':4,'system':{'onboardingCompleted':True,'agreedAgreementVersion':3}}}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n', encoding='utf-8')
+      - name: Launch fixed packaged Electron in Node mode and verify profile isolation
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $executable = (Resolve-Path dist/field-kit/app/Cplayer.exe).Path
+          $runner = (Resolve-Path dist/field-kit/tools/runner.mjs).Path
+          $process = Start-Process -FilePath $executable -ArgumentList @("`"$runner`"", '--check') -PassThru -Wait -NoNewWindow
+          if ($process.ExitCode -ne 0) { throw "现场工具启动检查失败" }
+          $reports = @(Get-ChildItem dist/field-kit/field-result-*.json)
+          if ($reports.Count -ne 1) { throw "缺少唯一验收报告" }
+          $report = Get-Content $reports[0] -Raw | ConvertFrom-Json
+          if ($report.preflight.status -ne 'passed' -or -not $report.isolatedProfile) { throw "隔离检查失败" }
+          if ($report.cleanup) { throw "临时测试目录未清理，不能完成预检" }
+          if ($report.summary.complete -or $report.summary.outstanding.Count -ne 6) { throw "CI 不得伪造六项现场检查已通过" }
+      - name: Upload reusable field kit and honest preflight report
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Cplayer-1.5.0-Windows-field-kit
+          path: dist/field-kit/
+          include-hidden-files: true
+          retention-days: 30
+
+  publish-kit:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-kit
+    needs: prepare-and-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Cplayer-1.5.0-Windows-field-kit
+          path: field-kit
+      - name: Verify preflight and archive separate supplement
+        shell: python
+        run: |
+          import hashlib, json, pathlib, zipfile
+          root = pathlib.Path('field-kit')
+          manifest = json.loads((root/'manifest.json').read_text(encoding='utf-8'))
+          assert manifest['commit'] == '47c1b670d0037c054a97464eed4fb6f69952a7d3'
+          for name, digest in manifest['files'].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest() == digest
+          reports = list(root.glob('field-result-*.json'))
+          assert len(reports) == 1
+          report = json.loads(reports[0].read_text(encoding='utf-8'))
+          assert report['mode'] == 'preflight' and report['preflight']['status'] == 'passed'
+          assert report['isolatedProfile'] and not report.get('cleanup') and not report.get('error')
+          assert not report['summary']['complete'] and len(report['summary']['outstanding']) == 6
+          output = pathlib.Path('field-upload')
+          output.mkdir()
+          archive = output/'Cplayer-1.5.0-field-kit.zip'
+          with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as target:
+              for file in sorted(root.rglob('*')):
+                  if file.is_file(): target.write(file,file.relative_to(root).as_posix())
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          (output/'FIELD-KIT-SHA256.txt').write_text(digest+'  '+archive.name+'\n',encoding='utf-8')
+          print(json.dumps({'sha256':digest,'bytes':archive.stat().st_size,'kitCommit':manifest['kitCommit']}))
+      - name: Add immutable supplement without overwriting original assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import hashlib, json, pathlib, subprocess
+          repository = 'DGHH-Skywalker/CPlayer'
+          endpoint = f'repos/{repository}/releases/tags/v1.5.0'
+          release = json.loads(subprocess.check_output(['gh','api',endpoint],text=True))
+          assert not release['draft'] and not release['prerelease']
+          original = {a['name']:a.get('digest') for a in release['assets']}
+          for file in pathlib.Path('field-upload').iterdir():
+              digest = 'sha256:'+hashlib.sha256(file.read_bytes()).hexdigest()
+              if file.name in original:
+                  assert original[file.name] == digest, 'Refusing to replace existing release asset'
+              else:
+                  subprocess.run(['gh','release','upload','v1.5.0',str(file),'--repo',repository],check=True)
+          current = json.loads(subprocess.check_output(['gh','api',endpoint],text=True))
+          current_digests = {a['name']:a.get('digest') for a in current['assets']}
+          assert all(current_digests[name] == digest for name,digest in original.items())
