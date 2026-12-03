@@ -2,6 +2,11 @@ name: Cplayer Windows field acceptance kit
 
 on:
   workflow_dispatch:
+    inputs:
+      publish-kit:
+        description: Publish separate field kit assets to v1.5.0 without replacing application assets
+        type: boolean
+        default: false
   push:
     branches: [dev, test/windows-field-acceptance]
     paths:
@@ -89,3 +94,60 @@ jobs:
           path: dist/field-kit/
           include-hidden-files: true
           retention-days: 30
+
+  publish-kit:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-kit
+    needs: prepare-and-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Cplayer-1.5.0-Windows-field-kit
+          path: field-kit
+      - name: Verify preflight and archive separate supplement
+        shell: python
+        run: |
+          import hashlib, json, pathlib, zipfile
+          root = pathlib.Path('field-kit')
+          manifest = json.loads((root/'manifest.json').read_text(encoding='utf-8'))
+          assert manifest['commit'] == '47c1b670d0037c054a97464eed4fb6f69952a7d3'
+          for name, digest in manifest['files'].items():
+              assert hashlib.sha256((root/name).read_bytes()).hexdigest() == digest
+          reports = list(root.glob('field-result-*.json'))
+          assert len(reports) == 1
+          report = json.loads(reports[0].read_text(encoding='utf-8'))
+          assert report['mode'] == 'preflight' and report['preflight']['status'] == 'passed'
+          assert report['isolatedProfile'] and not report.get('cleanup') and not report.get('error')
+          assert not report['summary']['complete'] and len(report['summary']['outstanding']) == 6
+          output = pathlib.Path('field-upload')
+          output.mkdir()
+          archive = output/'Cplayer-1.5.0-field-kit.zip'
+          with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as target:
+              for file in sorted(root.rglob('*')):
+                  if file.is_file(): target.write(file,file.relative_to(root).as_posix())
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          (output/'FIELD-KIT-SHA256.txt').write_text(digest+'  '+archive.name+'\n',encoding='utf-8')
+          print(json.dumps({'sha256':digest,'bytes':archive.stat().st_size,'kitCommit':manifest['kitCommit']}))
+      - name: Add immutable supplement without overwriting original assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import hashlib, json, pathlib, subprocess
+          repository = 'DGHH-Skywalker/CPlayer'
+          endpoint = f'repos/{repository}/releases/tags/v1.5.0'
+          release = json.loads(subprocess.check_output(['gh','api',endpoint],text=True))
+          assert not release['draft'] and not release['prerelease']
+          original = {a['name']:a.get('digest') for a in release['assets']}
+          for file in pathlib.Path('field-upload').iterdir():
+              digest = 'sha256:'+hashlib.sha256(file.read_bytes()).hexdigest()
+              if file.name in original:
+                  assert original[file.name] == digest, 'Refusing to replace existing release asset'
+              else:
+                  subprocess.run(['gh','release','upload','v1.5.0',str(file),'--repo',repository],check=True)
+          current = json.loads(subprocess.check_output(['gh','api',endpoint],text=True))
+          current_digests = {a['name']:a.get('digest') for a in current['assets']}
+          assert all(current_digests[name] == digest for name,digest in original.items())

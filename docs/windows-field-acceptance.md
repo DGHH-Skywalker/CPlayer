@@ -4,7 +4,7 @@
 
 ## 使用
 
-1. 从 [现场工具工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-field-acceptance.yml) 的成功运行下载 `Cplayer-1.5.0-Windows-field-kit` artifact，完整解压到可写目录
+1. 优先下载 [现场验收 ZIP](https://github.com/DGHH-Skywalker/CPlayer/releases/download/v1.5.0/Cplayer-1.5.0-field-kit.zip)，用独立的 [FIELD-KIT-SHA256.txt](https://github.com/DGHH-Skywalker/CPlayer/releases/download/v1.5.0/FIELD-KIT-SHA256.txt) 核验；也可以从 [现场工具工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-field-acceptance.yml) 的成功运行下载 `Cplayer-1.5.0-Windows-field-kit` artifact，完整解压到可写目录
 2. 关闭其他发声软件、降低系统音量，双击 `Start.cmd`，无需另装 Node 或 Rust
 3. 按控制台引导执行；`y` 开始或确认，`s` 跳过。跳过不算通过
 4. 工具结束后读取同级 `field-result-时间戳.json`；`summary.outstanding` 列出仍未完成的项目
@@ -29,3 +29,5 @@
 结束时先退出本次进程，再删除临时测试目录及测试登录状态；只按本工具持有的 PID 清理进程树，不按 `Cplayer.exe` 名称杀掉正在使用的程序。若控制台异常关闭或系统断电，请在 `%TEMP%` 清理 `Cplayer-field-*` 测试目录；报告清理失败时也需手动删除，以移除临时登录状态。
 
 本工具不修改已发布的 1.5.0 程序、标签或原始发行附件。现场尚未执行的项目仍须对应 Windows 电脑和本人会话，不能以本工具的预检通过代替。
+
+维护者可手动运行同一工作流并勾选 `publish-kit`：预检通过后才上传独立现场 ZIP 与独立校验文件，拒绝覆盖已存在但摘要不同的附件。普通分支和 PR 检查只有读取权限，不自动公开补充附件。
