@@ -469,11 +469,7 @@ try {
     ))
       ? { status: "passed", evidence: "用户独立测试机人工验收声明，工具未执行安装卸载" }
       : { status: "unverified", reason: "需在干净测试机另行验收，工具不修改正在使用的安装" };
-  assert.equal(
-    typeof createRequire(import.meta.url)(join(working, "app/resources/native/audio-capture.node"))
-      .AudioCaptureSession,
-    "function",
-  );
+  assert.equal(typeof captureModule().AudioCaptureSession, "function");
   report.preflight = {
     status: "passed",
     isolatedProfile: true,
