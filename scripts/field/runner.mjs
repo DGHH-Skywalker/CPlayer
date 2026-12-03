@@ -134,14 +134,22 @@ const launch = async () => {
   const expected = pathToFileURL(
     join(working, "app/resources/app.asar/out/renderer/index.html"),
   ).href.toLowerCase();
+  let stage = "发现主界面";
   for (let attempt = 0; attempt < 120; attempt++) {
     try {
-      const page = (await targets()).find(
+      const available = await targets();
+      report.bootTargets = available.map((p) => ({
+        type: p.type,
+        file: p.url.startsWith("file:"),
+        expected: p.url.toLowerCase().startsWith(expected),
+      }));
+      const page = available.find(
         (p) => p.type === "page" && p.url.toLowerCase().startsWith(expected),
       );
       if (page) {
         client = await connect(page.webSocketDebuggerUrl);
         socket = client.ws;
+        stage = "验证隔离配置路径";
         const path = await client.evaluate(
           "window.api?.config?.persistenceStatus().then(s=>s.path)",
         );
@@ -150,6 +158,7 @@ const launch = async () => {
           join(working, "app/UserData/app-data/config/settings.json").toLowerCase(),
           "未进入隔离测试数据目录",
         );
+        stage = "等待应用挂载";
         for (let i = 0; i < 100; i++) {
           if (
             await client.evaluate(
@@ -160,13 +169,16 @@ const launch = async () => {
           await delay(100);
         }
       }
-    } catch {
+    } catch (error) {
+      report.bootError = `${stage}: ${error.message}`.slice(0, 240);
       socket?.close();
     }
     if (child.exitCode != null) throw new Error("测试副本提前退出");
     await delay(1000);
   }
-  throw new Error("测试副本无法就绪");
+  throw new Error(
+    `测试副本无法就绪: ${report.bootError ?? stage}; targets=${JSON.stringify(report.bootTargets)}`,
+  );
 };
 /** 停止本工具拥有的进程树，不按进程名称终止用户的播放器 */
 const closeApp = async () => {
