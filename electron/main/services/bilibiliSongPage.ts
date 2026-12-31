@@ -24,9 +24,12 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
   let seekId = "", pendingSeek = null;
   let volume = song.volume ?? 1, speed = song.speed ?? 1;
   let inputUntil = 0;
+  let untouched = true;
   for (const name of ['pointerdown', 'pointerup', 'keydown', 'wheel']) {
     window.addEventListener(name, event => {
-      if (event.isTrusted) inputUntil = performance.now() + 1000;
+      if (!event.isTrusted) return;
+      untouched = false;
+      inputUntil = performance.now() + 1000;
     }, {capture:true, passive:true});
   }
   const userInput = () => performance.now() < inputUntil;
@@ -37,6 +40,23 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     if(!finished && video.muted && !(protection?.enabled && protection.error))video.muted=false;
   };
   const originalPlay = HTMLMediaElement.prototype.play;
+  // 队列页首次播放时，站点有时会主动暂停并弹出可关闭的登录引导。
+  // 一旦用户操作过网页，后续登录对话框都交由用户处理。
+  const dismissStartupGuide = () => {
+    if (!untouched || pausedByUser || finished) return;
+    const close = document.querySelector('body > .bili-mini-mask > .bili-mini-content-wp > .bili-mini-close-icon');
+    if (!close || !close.getClientRects().length) return;
+    const mask = close.closest('.bili-mini-mask');
+    const video = activeVideo || document.querySelector('video');
+    if (!video || video.ended || !video.paused) return;
+    untouched = false;
+    close.click();
+    setTimeout(() => {
+      if (finished || pausedByUser || userInput() || mask.isConnected || !video.isConnected ||
+          !video.paused || video.ended || (activeVideo && video !== activeVideo)) return;
+      originalPlay.call(video).catch(() => emit('paused', video));
+    }, 350);
+  };
   const loop = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'loop');
   const ranges = value => { const result=[];try{for(let i=0;i<Math.min(value?.length||0,16);i++)result.push([value.start(i)*1000,value.end(i)*1000]);}catch{}return result; };
   const emit = (state, video, phase, reason, parameters) => {
@@ -115,8 +135,8 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     if(command === 'speed' && Number.isFinite(position)){speed=Math.max(.25,Math.min(4,position));if(video)applyParameters(video);return;}
     if (command === 'stop') { finished = true; pausedByUser = true; pauseAll(true); observer.disconnect(); return; }
     if (finished) return;
-    if (command === 'pause') { inputUntil = 0; pausedByUser = true; pauseAll(false); emit('paused', video); }
-    if (command === 'play') { pausedByUser = false; if (video) originalPlay.call(video).catch(() => emit('paused', video)); }
+    if (command === 'pause') { untouched = false; inputUntil = 0; pausedByUser = true; pauseAll(false); emit('paused', video); }
+    if (command === 'play') { pausedByUser = false; dismissStartupGuide(); if (video) originalPlay.call(video).catch(() => emit('paused', video)); }
     if(command==='inspect'){if(requestId!==seekId)return;const failed=!!video?.seeking;pendingSeek=null;emit(video?.paused?'paused':'playing',video,failed?'failed':'seeked');}
     if (command === 'seek' && Number.isFinite(position)) { seekId=requestId || '';pendingSeek=Math.max(0,position/1000);if(video)pausedByUser=video.paused;last=null;seekVideo(video); }
   };
@@ -125,7 +145,7 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     if (!(video instanceof HTMLVideoElement) || !video.isConnected || finished) return;
     unlockLoop(video);
     if ((name === 'emptied' && video === activeVideo && nearEnd()) || video.ended) { event.stopImmediatePropagation(); finish(video); return; }
-    if (name === 'playing') {
+    if (name === 'playing' && !video.paused) {
       if (changedAtEnd(video)) { event.stopImmediatePropagation(); finish(activeVideo); return; }
       remember(video); emit('playing', video);
     }
@@ -133,6 +153,7 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
       const manual = userInput() && !pausedByUser && !video.seeking && pendingSeek === null;
       if (manual) { pausedByUser = true; inputUntil = 0; }
       emit('paused', video, undefined, manual ? 'page-pause' : undefined);
+      dismissStartupGuide();
     }
     if (name === 'error' && video.error) emit('error', video);
     if (name === 'loadedmetadata') {
@@ -172,6 +193,8 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     if (finished) { observer.disconnect(); return; }
     if (activeVideo && !activeVideo.isConnected && nearEnd()) { finish(activeVideo); return; }
     for (const record of records) {
+      if (untouched && (record.target === document.body || record.target.classList?.contains('bili-mini-mask')))
+        dismissStartupGuide();
       if (record.type === 'attributes' && record.target instanceof HTMLVideoElement) unlockLoop(record.target);
       for (const node of record.addedNodes) inspect(node);
       for (const node of record.removedNodes) {

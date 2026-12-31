@@ -157,6 +157,23 @@ const run = async (): Promise<void> => {
     wc.executeJavaScript(
       "({paused:document.querySelector('video').paused,muted:document.querySelector('video').muted,time:document.querySelector('video').currentTime,visible:document.visibilityState,volume:document.querySelector('video').volume,speed:document.querySelector('video').playbackRate,next:window.siteNext})",
     );
+  /** 模拟站点可关闭的登录引导，使用真实媒体元素暂停和恢复 */
+  const showGuide = () =>
+    wc.executeJavaScript(`(() => {
+    const mask = document.createElement('div');
+    mask.className = 'bili-mini-mask';
+    mask.innerHTML = '<div class="bili-mini-content-wp"><button class="bili-mini-close-icon">关闭</button></div>';
+    mask.querySelector('button').onclick = () => mask.remove();
+    document.querySelector('video').pause();
+    document.body.appendChild(mask);
+  })()`);
+  await showGuide();
+  await until(
+    async () =>
+      !(await wc.executeJavaScript("!!document.querySelector('.bili-mini-mask')")) &&
+      !(await inspect()).paused,
+    "自动登录引导中断了队列播放",
+  );
   await wc.executeJavaScript(`
     document.body.addEventListener("click", () => {
       const video=document.querySelector("video");
@@ -172,6 +189,14 @@ const run = async (): Promise<void> => {
   };
   clickVideo();
   await until(() => song.current?.state === "paused" && wc.isAudioMuted(), "网页暂停没有同步");
+  await showGuide();
+  await new Promise((done) => setTimeout(done, 450));
+  assert.ok(
+    await wc.executeJavaScript("!!document.querySelector('.bili-mini-mask')"),
+    "用户登录窗口被自动关闭",
+  );
+  assert.equal((await inspect()).paused, true, "登录引导恢复了用户暂停的歌曲");
+  await wc.executeJavaScript("document.querySelector('.bili-mini-mask').remove()");
   await wc.executeJavaScript("document.querySelector('video').currentTime=4");
   await until(
     () => song.current?.state === "paused" && song.current.position === 4000,
