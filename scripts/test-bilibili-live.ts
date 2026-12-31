@@ -177,8 +177,18 @@ const run = async (): Promise<void> => {
   assert.equal(focus.visibility, "visible");
   assert.equal(focus.focused, false);
   assert.ok(focus.time > beforeFocus + 0.2, "搜索期间真实视频进度未继续");
+  main.minimize();
+  await new Promise((done) => setTimeout(done, 1000));
+  const minimized = await wc.executeJavaScript(
+    "({paused:document.querySelector('video').paused,time:document.querySelector('video').currentTime,visibility:document.visibilityState})",
+  );
+  console.log(JSON.stringify({ windowMinimized: main.isMinimized(), minimized }));
+  if (process.platform === "win32") assert.ok(main.isMinimized());
+  assert.equal(minimized.paused, false, "最小化暂停了网页播放");
+  assert.ok(minimized.time > focus.time + 0.2, "最小化期间真实视频进度未继续");
+  main.restore();
+  main.show();
   view.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
-  wc.setBackgroundThrottling(true);
   if (ending) {
     await wc.executeJavaScript(
       `(() => {

@@ -54,6 +54,29 @@ export const coreBootstrap = (
 /** 非特权媒体报告，只发送聚合布尔状态，不接受播放控制 */
 const MEDIA_BOOTSTRAP = `(() => {
   if (location.protocol !== 'https:' || !(location.hostname === 'bilibili.com' || location.hostname.endsWith('.bilibili.com'))) return;
+  if (window === top) {
+    let last = false;
+    const check = () => {
+      const active = !!document.querySelector('.bpx-state-webscreen,.bpx-state-fullscreen,.bpx-player-container[data-screen="web"],.bpx-player-container[data-screen="full"]');
+      if (last === active) return;
+      last = active;
+      try { carbonvMedia(JSON.stringify({ webFullscreen: active })); } catch {}
+    };
+    addEventListener('DOMContentLoaded', () => {
+      const observer = new MutationObserver(check);
+      const bind = () => {
+        observer.disconnect();
+        const nodes = new Set([document.documentElement, document.body]);
+        for (const video of document.querySelectorAll('video'))
+          for (let node=video.parentElement;node;node=node.parentElement) nodes.add(node);
+        for (const node of nodes) observer.observe(node, {attributeFilter:['class','data-screen']});
+        check();
+      };
+      document.addEventListener('loadedmetadata', bind, true);
+      bind();
+      addEventListener('pagehide', () => observer.disconnect(), {once:true});
+    }, {once:true});
+  }
   const report = () => {
     const playing = [...document.querySelectorAll('video,audio')].some(v => !v.paused && !v.ended);
     try { carbonvMedia(JSON.stringify({ playing })); } catch {}
@@ -84,12 +107,14 @@ export class BilikitLoader {
    * @param reportMedia - 已验证网页上下文的媒体布尔事件
    * @param reportSong - 当前网页曲目事件
    * @param protectionChanged - 主文档保护失效或注册完成后的主进程回调
+   * @param webFullscreen - 网页全屏状态，只用于悬浮按钮显隐
    */
   constructor(
     contents: WebContents,
     private reportMedia: (playing: boolean) => void,
     private reportSong: (event: unknown) => void = () => {},
     private protectionChanged: (protectedAudio: boolean) => void = () => {},
+    private webFullscreen: (active: boolean) => void = () => {},
   ) {
     this.contents = contents;
     contents.debugger.on("detach", this.onDetached);
@@ -175,6 +200,8 @@ export class BilikitLoader {
               const value = JSON.parse(params.payload);
               if (value.audioEffect) reportBrowserEffect(value.audioEffect);
               if (value.song && !sessionId) this.reportSong(value.song);
+              if (typeof value.webFullscreen === "boolean" && !sessionId)
+                this.webFullscreen(value.webFullscreen);
               if (value.coreReady === true) this.loaded = true;
               if (typeof value.playing === "boolean") {
                 this.mediaContexts.set(

@@ -23,6 +23,13 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
   let activeVideo = null, last = null, lastTime = 0;
   let seekId = "", pendingSeek = null;
   let volume = song.volume ?? 1, speed = song.speed ?? 1;
+  let inputUntil = 0;
+  for (const name of ['pointerdown', 'pointerup', 'keydown', 'wheel']) {
+    window.addEventListener(name, event => {
+      if (event.isTrusted) inputUntil = performance.now() + 1000;
+    }, {capture:true, passive:true});
+  }
+  const userInput = () => performance.now() < inputUntil;
   const applyParameters = video => {
     if(video.volume!==volume)video.volume=volume;
     if(video.playbackRate!==speed)video.playbackRate=speed;
@@ -32,10 +39,10 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
   const originalPlay = HTMLMediaElement.prototype.play;
   const loop = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'loop');
   const ranges = value => { const result=[];try{for(let i=0;i<Math.min(value?.length||0,16);i++)result.push([value.start(i)*1000,value.end(i)*1000]);}catch{}return result; };
-  const emit = (state, video, phase, reason) => {
+  const emit = (state, video, phase, reason, parameters) => {
     const position = Number.isFinite(video?.currentTime) ? video.currentTime : last?.position || 0;
     const duration = Number.isFinite(video?.duration) ? video.duration : last?.duration || 0;
-    try { carbonvMedia(JSON.stringify({ song: { token: song.token, state, position: position * 1000, duration: duration * 1000, seekId, seekPhase:phase || (pendingSeek!==null ? "seeking" : undefined), paused:!!video?.paused, buffering:!!video?.seeking || (!video?.paused && video?.readyState<3), buffered:ranges(video?.buffered),seekable:ranges(video?.seekable),reason } })); } catch {}
+    try { carbonvMedia(JSON.stringify({ song: { token: song.token, state, position: position * 1000, duration: duration * 1000, seekId, seekPhase:phase || (pendingSeek!==null ? "seeking" : undefined), paused:!!video?.paused, buffering:!!video?.seeking || (!video?.paused && video?.readyState<3), buffered:ranges(video?.buffered),seekable:ranges(video?.seekable),reason,...parameters } })); } catch {}
   };
   const pauseAll = mute => {
     const media = new Set(document.querySelectorAll('video,audio'));
@@ -62,6 +69,10 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
   HTMLMediaElement.prototype.play = function(...args) {
     applyParameters(this);
     if (this instanceof HTMLVideoElement && changedAtEnd(this)) finish(activeVideo);
+    if (!finished && pausedByUser && userInput() && this instanceof HTMLVideoElement) {
+      emit('paused', this, undefined, 'page-play');
+      return Promise.resolve();
+    }
     if (finished || pausedByUser) return Promise.reject(new DOMException('哔哩Song 已暂停或结束', 'AbortError'));
     return originalPlay.apply(this, args);
   };
@@ -84,7 +95,11 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
   window.addEventListener('play', event => {
     if (!(event.target instanceof HTMLMediaElement)) return;
     if (event.target instanceof HTMLVideoElement && changedAtEnd(event.target)) finish(activeVideo);
-    if (finished || pausedByUser) { event.stopImmediatePropagation(); event.target.pause(); }
+    if (finished || pausedByUser) {
+      event.stopImmediatePropagation();
+      event.target.pause();
+      if (!finished && userInput() && event.target instanceof HTMLVideoElement) emit('paused', event.target, undefined, 'page-play');
+    }
   }, true);
   const seekVideo = video => {
     if(!video || pendingSeek===null || video.readyState===0)return;
@@ -100,7 +115,7 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     if(command === 'speed' && Number.isFinite(position)){speed=Math.max(.25,Math.min(4,position));if(video)applyParameters(video);return;}
     if (command === 'stop') { finished = true; pausedByUser = true; pauseAll(true); observer.disconnect(); return; }
     if (finished) return;
-    if (command === 'pause') { pausedByUser = true; pauseAll(false); emit('paused', video); }
+    if (command === 'pause') { inputUntil = 0; pausedByUser = true; pauseAll(false); emit('paused', video); }
     if (command === 'play') { pausedByUser = false; if (video) originalPlay.call(video).catch(() => emit('paused', video)); }
     if(command==='inspect'){if(requestId!==seekId)return;const failed=!!video?.seeking;pendingSeek=null;emit(video?.paused?'paused':'playing',video,failed?'failed':'seeked');}
     if (command === 'seek' && Number.isFinite(position)) { seekId=requestId || '';pendingSeek=Math.max(0,position/1000);if(video)pausedByUser=video.paused;last=null;seekVideo(video); }
@@ -114,7 +129,11 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
       if (changedAtEnd(video)) { event.stopImmediatePropagation(); finish(activeVideo); return; }
       remember(video); emit('playing', video);
     }
-    if (name === 'pause' && video.isConnected && (!activeVideo || video === activeVideo)) emit('paused', video);
+    if (name === 'pause' && video.paused && (!activeVideo || video === activeVideo)) {
+      const manual = userInput() && !pausedByUser && !video.seeking && pendingSeek === null;
+      if (manual) { pausedByUser = true; inputUntil = 0; }
+      emit('paused', video, undefined, manual ? 'page-pause' : undefined);
+    }
     if (name === 'error' && video.error) emit('error', video);
     if (name === 'loadedmetadata') {
       applyParameters(video);
@@ -132,7 +151,18 @@ export const biliSongBootstrap = (song: BilibiliSongPage | null): string => Stri
     }
   }, true);
   for(const name of ['volumechange','ratechange'])window.addEventListener(name,event=>{
-    if(event.target instanceof HTMLVideoElement && event.target.isConnected && !finished)applyParameters(event.target);
+    const video=event.target;
+    if (!(video instanceof HTMLVideoElement) || !video.isConnected || finished) return;
+    if (userInput() && (!activeVideo || video === activeVideo) && !window.__carbonvDynamics?.status?.()?.error) {
+      if (name === 'volumechange' && (video.volume !== volume || video.muted)) {
+        volume = video.muted ? 0 : video.volume;
+        emit(video.paused?'paused':'playing', video, undefined, 'page-parameters', {volume});
+      } else if (name === 'ratechange' && video.playbackRate !== speed) {
+        speed = Math.min(2, Math.max(.5, video.playbackRate));
+        emit(video.paused?'paused':'playing', video, undefined, 'page-parameters', {speed});
+      }
+    }
+    applyParameters(video);
   },true);
   const inspect = node => {
     if (node instanceof HTMLVideoElement) unlockLoop(node);

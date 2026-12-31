@@ -120,6 +120,12 @@ const run = async (): Promise<void> => {
     config: () => config,
     temporaryDisabled: () => false,
     beforeStart: () => {},
+    surface: (target) => {
+      if (!target) return;
+      main.contentView.addChildView(target);
+      target.setBounds({ x: 0, y: 0, width: 800, height: 500 });
+      song.setPresented(true);
+    },
     emit: (event) => events.push(event),
     volume: () => 0.4,
     speed: () => 1,
@@ -151,6 +157,45 @@ const run = async (): Promise<void> => {
     wc.executeJavaScript(
       "({paused:document.querySelector('video').paused,muted:document.querySelector('video').muted,time:document.querySelector('video').currentTime,visible:document.visibilityState,volume:document.querySelector('video').volume,speed:document.querySelector('video').playbackRate,next:window.siteNext})",
     );
+  await wc.executeJavaScript(`
+    document.body.addEventListener("click", () => {
+      const video=document.querySelector("video");
+      if (video.paused) video.play().catch(()=>{}); else video.pause();
+    });
+    document.body.style.minHeight="500px";
+  `);
+  /** 通过 Chromium 发送真实鼠标输入，验证网页手势和主进程门控的配合 */
+  const clickVideo = (): void => {
+    wc.focus();
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      wc.sendInputEvent({ type, x: 40, y: 40, button: "left", clickCount: 1 });
+  };
+  clickVideo();
+  await until(() => song.current?.state === "paused" && wc.isAudioMuted(), "网页暂停没有同步");
+  await wc.executeJavaScript("document.querySelector('video').currentTime=4");
+  await until(
+    () => song.current?.state === "paused" && song.current.position === 4000,
+    "网页暂停定位没有同步",
+  );
+  await song.control("play", "background");
+  await until(() => song.current?.state === "playing", "播放条未恢复网页暂停");
+  await song.control("pause", "background");
+  await until(() => song.current?.state === "paused", "播放条没有暂停网页");
+  clickVideo();
+  await until(
+    () => song.current?.state === "playing" && !wc.isAudioMuted(),
+    "网页不能解除播放条暂停",
+  );
+  await wc.executeJavaScript("document.querySelector('video').currentTime=6");
+  await until(
+    () => song.current?.state === "playing" && song.current.position >= 6000,
+    "网页播放定位没有同步",
+  );
+  song.setPresented(false);
+  const presented = main.contentView.children.find(
+    (child) => child instanceof WebContentsView && child.webContents === wc,
+  )!;
+  presented.setBounds({ x: 0, y: 0, width: 0, height: 0 });
   const samples: Array<{
     action: string;
     before: Awaited<ReturnType<typeof inspect>>;
@@ -258,6 +303,7 @@ const run = async (): Promise<void> => {
       samples,
       paused,
       seekPaused: true,
+      pageControls: true,
       volumeSpeed: true,
       protectedOutput,
       uniqueEnd: true,

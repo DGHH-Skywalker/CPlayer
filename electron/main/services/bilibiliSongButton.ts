@@ -3,6 +3,7 @@ import { WebContentsView, type BrowserWindow, type Rectangle } from "electron";
 /** 本地脚本禁用的原生悬浮按钮，远程网页不能通过 DOM 或 IPC 触发它 */
 export class BilibiliSongButton {
   readonly view: WebContentsView;
+  private feedback?: ReturnType<typeof setTimeout>;
   private allowed = false;
   private pressed = false;
   private ready = false;
@@ -101,8 +102,30 @@ export class BilibiliSongButton {
     }
   }
 
+  /**
+   * 原生网页会遮住 Vue 提示，在用户实际点击的控件上显示入队结果
+   * @param added - 是否新加入队列
+   */
+  showResult(added: boolean): void {
+    const wc = this.view.webContents;
+    if (!this.ready || wc.isDestroyed()) return;
+    clearTimeout(this.feedback);
+    void wc
+      .executeJavaScript(
+        `document.querySelector('button').textContent = '${added ? "✓ 点歌成功" : "已在队列中"}'`,
+      )
+      .catch(() => {});
+    this.feedback = setTimeout(() => {
+      if (!wc.isDestroyed())
+        void wc
+          .executeJavaScript("document.querySelector('button').textContent = '哔哩Song · 加入队列'")
+          .catch(() => {});
+    }, 1800);
+  }
+
   /** 随浏览器销毁原生控件及其监听器 */
   dispose(): void {
+    clearTimeout(this.feedback);
     if (!this.parent.isDestroyed()) this.parent.contentView.removeChildView(this.view);
     if (!this.view.webContents.isDestroyed())
       this.view.webContents.close({ waitForBeforeUnload: false });

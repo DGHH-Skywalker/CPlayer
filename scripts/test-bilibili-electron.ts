@@ -146,6 +146,7 @@ const run = async (): Promise<void> => {
     position?: number;
     paused?: boolean;
   }> = [];
+  const webScreens: boolean[] = [];
   const loader = new BilikitLoader(
     wc,
     () => {},
@@ -160,6 +161,8 @@ const run = async (): Promise<void> => {
           )
           .catch(() => {});
     },
+    () => {},
+    (active) => webScreens.push(active),
   );
   console.log("注册 document-start");
   await loader.install(true, false);
@@ -211,6 +214,22 @@ const run = async (): Promise<void> => {
   assert.equal(afterFocus.visibility, "visible");
   assert.equal(afterFocus.focused, false);
   assert.ok(afterFocus.time > beforeFocus + 0.2);
+  for (const active of [true, false]) {
+    await wc.executeJavaScript(`document.body.classList.toggle('bpx-state-webscreen', ${active})`);
+    for (let i = 0; i < 30 && webScreens.at(-1) !== active; i++)
+      await new Promise((done) => setTimeout(done, 20));
+    assert.equal(webScreens.at(-1), active);
+  }
+  window.minimize();
+  await new Promise((done) => setTimeout(done, 500));
+  const inBackground = await wc.executeJavaScript(
+    "({paused:document.querySelector('video').paused,time:document.querySelector('video').currentTime})",
+  );
+  if (process.platform === "win32") assert.ok(window.isMinimized());
+  assert.ok(!inBackground.paused && inBackground.time > afterFocus.time + 0.1);
+  console.log("普通网页最小化播放", { minimized: window.isMinimized(), inBackground });
+  window.restore();
+  window.show();
   await wc.executeJavaScript("document.querySelector('video').pause()");
   view.setBounds({ x: 200, y: 100, width: 800, height: 500 });
   wc.setBackgroundThrottling(true);
@@ -344,6 +363,11 @@ const run = async (): Promise<void> => {
   });
   await new Promise((done) => setTimeout(done, 100));
   assert.equal(requested, 1);
+  button.showResult(true);
+  assert.match(
+    await button.view.webContents.executeJavaScript("document.body.innerText"),
+    /点歌成功/,
+  );
   button.update({ x: 200, y: 64, width: 800, height: 500 }, true, false);
   button.view.webContents.sendInputEvent({
     type: "mouseDown",

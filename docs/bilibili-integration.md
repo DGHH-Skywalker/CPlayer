@@ -4,9 +4,11 @@
 
 使用 WebContentsView，nodeIntegration=false、contextIsolation=true、sandbox=true、webSecurity=true，不安装主程序 preload。浏览器管理 IPC 只接受主窗口的主框架。HTTPS 顶层导航必须使用 URL 解析后匹配 bilibili.com 或其子域，拒绝凭据、非标准端口和伪造后缀。新窗口请求接管到当前内部视图并保留历史，不调用 shell.openExternal。子资源不套用顶层白名单。站点不获得摄像头、麦克风、位置或通知权限。
 
-分区固定 `persist:splayer-bilibili`。网页浏览与 MV 剧场共用当前 WebContents 和 Session；离开、隐藏、上课（默认开启）暂停网页媒体。清除数据先暂停并销毁视图，再对专用 Session 调用 clearData、clearCache、clearStorageData，验证 SESSDATA 消失，按应用配置重建干净视图。不会清除 persist:main、校园配置、音乐库和音乐队列。
+分区固定 `persist:splayer-bilibili`。网页浏览与 MV 剧场共用当前 WebContents 和 Session；已播放的媒体在搜索详情、切页和最小化时继续播放，上课时默认暂停。清除数据先暂停并销毁视图，再对专用 Session 调用 clearData、clearCache、clearStorageData，验证 SESSDATA 消失，按应用配置重建干净视图。不会清除 persist:main、校园配置、音乐库和音乐队列。
 
-浏览器异常时可在页面或控制中心重新初始化。网页错误不会阻断校园调度或原生音乐。搜索、设置和菜单弹窗只遮住原生画面，不暂停网页媒体；普通焦点转移也不改变播放意图。主进程区分页面使用状态 visible 与临时遮挡 occluded；遮挡时缩为零尺寸，并仅在窗口可见且未最小化时临时关闭网页后台节流，避免 Chromium 的 visibilitychange 触发站点自行暂停。关闭弹窗先恢复尺寸再恢复默认节流，不调用 play，因此保留手动暂停状态。页面离开、窗口隐藏/最小化和上课截止仍执行既有暂停与代次保护。恢复画面后重算布局边界。
+浏览器异常时可在页面或控制中心重新初始化。网页错误不会阻断校园调度或原生音乐。搜索、设置和菜单弹窗只遮住原生画面，不暂停网页媒体；普通焦点转移也不改变播放意图。主进程独立维护画面可见性和媒体播放状态。播放中关闭网页后台节流，搜索、切页或最小化只收起画面，恢复时重新计算布局。手动暂停后不会随界面恢复而自动播放。后台普通网页禁止新发起的播放，上课仍执行既有暂停与代次保护。
+
+同一 BV 或 av 编号和分 P 对应的哔哩Song 直接展示队列播放文档，普通浏览文档同步静音并暂停。其他网页仍使用独立浏览文档。只有前台显示的队列文档可以申请全屏。网页恢复、音量和倍速操作还需匹配 Electron 收到的近期真实输入，切走后立即失效。
 
 ## Core 来源与构建
 
@@ -26,7 +28,7 @@ BilikitLoader 先通过本地 about:blank 初始化 CDP 文档目标，再 attac
 
 Core 开始前仅修改 bilikit:settings 中 module.no-login.enabled，并合并跨子域 bilikit_settings Cookie；写 Cookie 时过滤凭据键，保留其他非敏感配置，不将本域私密键复制到 Cookie。关闭 Core 也同步关闭免登录状态，并清除没有真实登录指纹的模拟 DedeUserID。真实 SESSDATA 不由配置同步层读取或传播。
 
-媒体状态采用原生媒体事件与文档捕获事件桥接，不依赖固定视频选择器；暂停、结束、元素重建、页面隐藏和关闭均进入协调器。Runtime binding 仅接受媒体布尔值，不暴露任何管理 API。
+媒体状态采用原生媒体事件与文档捕获事件桥接，不依赖固定视频选择器；暂停、结束、元素重建、页面隐藏和关闭均进入协调器。Runtime binding 传递媒体状态、网页全屏标记和有界的队列播放数据，不暴露管理 API。
 
 ## 兼容性边界
 

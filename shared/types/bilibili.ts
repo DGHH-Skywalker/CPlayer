@@ -12,7 +12,9 @@ export interface BilibiliSongEvent {
   seekPhase?: "seeking" | "seeked" | "failed";
   buffering?: boolean;
   paused?: boolean;
-  reason?: "metadata";
+  reason?: "metadata" | "page-play" | "page-pause" | "page-parameters";
+  volume?: number;
+  speed?: number;
   buffered?: [number, number][];
   seekable?: [number, number][];
   error?: string;
@@ -37,6 +39,8 @@ export interface BilibiliState {
   /** 页面仍在使用，但画面因应用弹窗暂时让位 */
   occluded: boolean;
   mediaPlaying: boolean;
+  songAvailable: boolean;
+  songVisible: boolean;
   temporaryDisabled: boolean;
   coreLoaded: boolean;
   coreVersion: string;

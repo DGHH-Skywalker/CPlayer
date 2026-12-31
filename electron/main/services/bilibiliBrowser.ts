@@ -48,6 +48,23 @@ let lastConfig = "";
 let bounds = { x: 0, y: 0, width: 0, height: 0 };
 let theater = false;
 let htmlFullscreen = false;
+let webFullscreen = false;
+let songView: WebContentsView | null = null;
+let showSong = false;
+let songAttached = false;
+
+/** 取当前展示的真实播放文档，工具栏和网页播放器必须控制相同的视频 */
+const surface = (): WebContentsView | null => (showSong ? songView : view);
+
+/** 比对视频与分 P，其他视频及搜索页面仍由独立浏览页负责 */
+const sameVideo = (): boolean => {
+  if (!view || !songView) return false;
+  try {
+    return parseBilibiliSong(view.webContents.getURL()).id === songPlayer.current?.trackId;
+  } catch {
+    return false;
+  }
+};
 let removeWindowListeners: (() => void) | null = null;
 let visibilityGeneration = 0;
 let error: string | null = null;
@@ -88,20 +105,22 @@ const coordinator = new MvAudioCoordinator({
 
 /** 读取专用浏览器状态，绝不包含 Cookie 或账号凭据 */
 export const getBilibiliState = (): BilibiliState => ({
-  url: view?.webContents.getURL() ?? BILIBILI_HOME,
-  title: view?.webContents.getTitle() ?? "哔哩哔哩",
-  loading: view?.webContents.isLoading() ?? false,
+  url: surface()?.webContents.getURL() ?? BILIBILI_HOME,
+  title: surface()?.webContents.getTitle() ?? "哔哩哔哩",
+  loading: surface()?.webContents.isLoading() ?? false,
   error,
   canGoBack: view?.webContents.navigationHistory.canGoBack() ?? false,
   canGoForward: view?.webContents.navigationHistory.canGoForward() ?? false,
   visible,
   occluded,
-  mediaPlaying,
+  mediaPlaying: showSong ? songPlayer.current?.state === "playing" : mediaPlaying,
+  songAvailable: !!songView,
+  songVisible: showSong,
   temporaryDisabled,
   coreLoaded: loader?.loaded ?? false,
   coreVersion: loader?.version ?? "0.5.35",
   partition: BILIBILI_PARTITION,
-  bounds: view?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 },
+  bounds: surface()?.getBounds() ?? { x: 0, y: 0, width: 0, height: 0 },
   buttonBounds: songButton?.view.getBounds() ?? null,
 });
 
@@ -118,6 +137,8 @@ const updateSongButton = (): void => {
   if (
     !visible ||
     occluded ||
+    htmlFullscreen ||
+    webFullscreen ||
     !store.get("school.bilibili.biliSongEnabled") ||
     !main?.isVisible() ||
     main.isMinimized()
@@ -130,12 +151,14 @@ const updateSongButton = (): void => {
     songButton = new BilibiliSongButton(main, () => {
       try {
         if (!visible || occluded || locked || !schoolAllowsPlayback()) return;
-        const source = view;
+        const source = surface();
         const generation = visibilityGeneration;
         void currentBilibiliSong()
           .then((track) => {
             if (
-              source !== view ||
+              source !== surface() ||
+              htmlFullscreen ||
+              webFullscreen ||
               generation !== visibilityGeneration ||
               !visible ||
               occluded ||
@@ -146,7 +169,7 @@ const updateSongButton = (): void => {
             sendToMain("bilibili:request", { track });
           })
           .catch((error) => {
-            if (source === view && generation === visibilityGeneration && !locked)
+            if (source === surface() && generation === visibilityGeneration && !locked)
               sendToMain("bilibili:request", { error: String(error) });
           });
       } catch (error) {
@@ -155,13 +178,13 @@ const updateSongButton = (): void => {
     });
   let video = false;
   try {
-    parseBilibiliSong(view.webContents.getURL());
+    parseBilibiliSong(surface()!.webContents.getURL());
     video = true;
   } catch {
     /* 搜索等非视频页禁用入队 */
   }
   songButton.update(
-    view.getBounds(),
+    surface()!.getBounds(),
     visible && store.get("school.bilibili.biliSongEnabled"),
     video && schoolAllowsPlayback(),
   );
@@ -173,6 +196,34 @@ const songPlayer = new BilibiliSongPlayback({
   generation: () => getSchoolScheduler().get().generation,
   config: () => store.get("school.bilibili"),
   temporaryDisabled: () => temporaryDisabled,
+  webFullscreen: (wc, active) => reportWebFullscreen(wc, active),
+  surface: (next) => {
+    if (songView === next) return;
+    if (showSong) {
+      htmlFullscreen = false;
+      webFullscreen = false;
+    }
+    if (songView && songAttached) getMainWindow()?.contentView.removeChildView(songView);
+    songAttached = false;
+    songView = next;
+    if (next) observeFullscreen(next);
+    showSong = false;
+    selectSurface(sameVideo());
+    publish();
+  },
+  openLink: (url) => {
+    if (!showSong || !visible || !view || locked) return;
+    if (!isBilibiliUrl(url)) {
+      error = "已阻止非 B 站链接";
+      publish();
+      return;
+    }
+    selectSurface(false);
+    void view.webContents.loadURL(url).catch((e) => {
+      error = String(e);
+      publish();
+    });
+  },
   beforeStart: () => {
     stopPlaybackCompletely();
     coordinator.invalidate();
@@ -218,6 +269,7 @@ const songPlayer = new BilibiliSongPlayback({
     const main = getMainWindow();
     if (stateKey !== lastSongState || (main?.isVisible() && !main.isMinimized()))
       sendToMain("bilibili:song", event);
+    if (showSong && stateKey !== lastSongState) publish();
     lastSongState = stateKey;
     const playbackState: PlayerState =
       event.state === "ended" || event.state === "error" ? "stopped" : event.state;
@@ -232,7 +284,7 @@ const songPlayer = new BilibiliSongPlayback({
 export const currentBilibiliSong = async (): Promise<Track> => {
   if (!store.get("school.bilibili.biliSongEnabled")) throw new Error("请先启用实验性哔哩Song");
   if (!view) throw new Error("请先打开 B 站视频页");
-  return readBilibiliSongFromPage(view.webContents);
+  return readBilibiliSongFromPage(surface()!.webContents);
 };
 
 /**
@@ -272,7 +324,7 @@ biliSongTransport.control = async (command, position) => {
 biliSongTransport.setVolume = (volume) => songPlayer.setVolume(volume);
 biliSongTransport.setSpeed = (speed) => songPlayer.setSpeed(speed);
 
-/** 暂停当前文档所有媒体，只在隐藏、上课和销毁时执行 */
+/** 暂停普通浏览页所有媒体，用于音频交接、上课和销毁 */
 const pauseMedia = async (): Promise<void> => {
   if (!view || view.webContents.isDestroyed()) return;
   const frames = view.webContents.mainFrame.framesInSubtree;
@@ -285,25 +337,89 @@ const pauseMedia = async (): Promise<void> => {
   );
 };
 
-/** 弹窗遮挡期间保留文档可见性，避免站点因 visibilitychange 自动暂停 */
+/** 画面隐藏与播放意图分离，播放中先禁用 Chromium 后台节流，再收起画面 */
 const applyViewBounds = (): void => {
-  if (!view) return;
-  const main = getMainWindow()!;
-  const keepDocumentVisible = visible && occluded && main.isVisible() && !main.isMinimized();
-  if (keepDocumentVisible) view.webContents.setBackgroundThrottling(false);
-  if (occluded) view.setBounds({ x: bounds.x, y: bounds.y, width: 0, height: 0 });
-  else if (htmlFullscreen) {
-    const [width, height] = main.getContentSize();
-    view.setBounds({ x: 0, y: 0, width, height });
-  } else view.setBounds(bounds);
-  // 先恢复画面再启用节流，防止退出弹窗的瞬间产生隐藏事件
-  if (!keepDocumentVisible) view.webContents.setBackgroundThrottling(true);
+  const main = getMainWindow();
+  if (!view || !main) return;
+  const foreground = visible && !occluded && main.isVisible() && !main.isMinimized();
+  const empty = { x: 0, y: 0, width: 0, height: 0 };
+  const [width, height] = main.getContentSize();
+  const rect = !foreground ? empty : htmlFullscreen ? { x: 0, y: 0, width, height } : bounds;
+  const keepActive = mediaPlaying || (occluded && !showSong);
+  if (keepActive) view.webContents.setBackgroundThrottling(false);
+  view.setBounds(showSong ? empty : rect);
+  view.setVisible(!showSong && (visible || mediaPlaying));
+  if (!keepActive) view.webContents.setBackgroundThrottling(true);
+  if (songView) {
+    songPlayer.setPresented(showSong && foreground);
+    songView.setBounds(showSong ? rect : empty);
+    if (showSong && foreground && !songAttached) {
+      main.contentView.addChildView(songView);
+      songAttached = true;
+      if (songButton) main.contentView.addChildView(songButton.view);
+    }
+  }
+};
+
+/**
+ * 在浏览和队列之间切换画面，队列始终使用同一媒体元素与时钟
+ * @param song - 是否展示队列文档
+ */
+const selectSurface = (song: boolean): void => {
+  const next = song && !!songView;
+  if (next !== showSong) {
+    if (htmlFullscreen)
+      void surface()
+        ?.webContents.executeJavaScript("document.exitFullscreen().catch(()=>{})")
+        .catch(() => {});
+    htmlFullscreen = false;
+    webFullscreen = false;
+    showSong = next;
+    if (next && view) {
+      applyAudioMute(true);
+      void pauseMedia();
+    }
+    void applyTheater();
+  }
+  applyViewBounds();
+  updateSongButton();
+};
+
+/**
+ * 仅当前可见页面能改变全屏布局，退出后恢复原生悬浮控件
+ * @param target - 普通网页或队列文档
+ */
+const observeFullscreen = (target: WebContentsView): void => {
+  /**
+   * 随视频全屏状态重新计算页面及悬浮按钮布局
+   * @param active - Chromium 已确认的 HTML 全屏状态
+   */
+  const change = (active: boolean): void => {
+    if (surface() !== target) return;
+    htmlFullscreen = active;
+    applyViewBounds();
+    publish();
+  };
+  target.webContents.on("enter-html-full-screen", () => change(true));
+  target.webContents.on("leave-html-full-screen", () => change(false));
+};
+
+/**
+ * 响应站点 CSS 网页全屏，隐藏的文档不能干扰当前页面
+ * @param contents - 报告全屏状态的文档
+ * @param active - 网页播放器是否全屏
+ */
+const reportWebFullscreen = (contents: Electron.WebContents, active: boolean): void => {
+  if (surface()?.webContents !== contents || webFullscreen === active) return;
+  webFullscreen = active;
+  publish();
 };
 
 /** 更新剧场样式，使用原生网页播放器和弹幕 */
 const applyTheater = async (): Promise<void> => {
-  if (!view) return;
-  await view.webContents
+  const target = surface();
+  if (!target) return;
+  await target.webContents
     .executeJavaScript(
       `(() => {
     let s = document.getElementById('carbonv-theater');
@@ -346,28 +462,24 @@ const create = async (): Promise<void> => {
         .replace(/\s(?:Electron|Cplayer|carbonv_player|CarbonVPlayer)\/[^\s]+/gi, ""),
     );
     main.contentView.addChildView(view);
-    /** 窗口真正隐藏时恢复节流并暂停媒体，弹窗状态不能绕过此操作 */
-    const onHidden = (): void => {
-      wc.setBackgroundThrottling(true);
-      updateSongButton();
-      void pauseMedia();
-    };
-    /** 窗口恢复时重算原生画面，只调整显示而不主动恢复播放 */
-    const onShown = (): void => {
+    /** 窗口可见性只控制布局，恢复时立即补送隐藏期间跳过的时间轴 */
+    const onVisibility = (): void => {
       applyViewBounds();
       updateSongButton();
+      if (main.isVisible() && !main.isMinimized() && songPlayer.current)
+        sendToMain("bilibili:song", { ...songPlayer.current, volume: undefined, speed: undefined });
     };
     const onClosed = (): void => destroy();
-    main.on("hide", onHidden);
-    main.on("minimize", onHidden);
-    main.on("show", onShown);
-    main.on("restore", onShown);
+    main.on("hide", onVisibility);
+    main.on("minimize", onVisibility);
+    main.on("show", onVisibility);
+    main.on("restore", onVisibility);
     main.once("closed", onClosed);
     removeWindowListeners = () => {
-      main.removeListener("hide", onHidden);
-      main.removeListener("minimize", onHidden);
-      main.removeListener("show", onShown);
-      main.removeListener("restore", onShown);
+      main.removeListener("hide", onVisibility);
+      main.removeListener("minimize", onVisibility);
+      main.removeListener("show", onVisibility);
+      main.removeListener("restore", onVisibility);
       main.removeListener("closed", onClosed);
     };
     view.setVisible(false);
@@ -403,7 +515,14 @@ const create = async (): Promise<void> => {
       void applyTheater();
       publish();
     });
-    wc.on("did-navigate-in-page", () => {
+    wc.on("did-navigate", () => {
+      webFullscreen = false;
+      selectSurface(sameVideo());
+      publish();
+    });
+    wc.on("did-navigate-in-page", (_event, _url, mainFrame) => {
+      if (!mainFrame) return;
+      selectSurface(sameVideo());
       void applyTheater();
       publish();
     });
@@ -421,16 +540,7 @@ const create = async (): Promise<void> => {
       mediaPlaying = false;
       publish();
     });
-    wc.on("enter-html-full-screen", () => {
-      htmlFullscreen = true;
-      applyViewBounds();
-      updateSongButton();
-    });
-    wc.on("leave-html-full-screen", () => {
-      htmlFullscreen = false;
-      applyViewBounds();
-      updateSongButton();
-    });
+    observeFullscreen(view);
     wc.on("media-started-playing", () => {
       void reportMedia(true);
     });
@@ -442,7 +552,7 @@ const create = async (): Promise<void> => {
     loader = new BilikitLoader(
       wc,
       (playing) => {
-        void reportMedia(playing);
+        if (view?.webContents === wc) void reportMedia(playing);
       },
       () => {},
       (protectedAudio) => {
@@ -451,6 +561,7 @@ const create = async (): Promise<void> => {
         applyAudioMute(audioMuteRequested);
         publish();
       },
+      (active) => reportWebFullscreen(wc, active),
     );
     const config = store.get("school.bilibili");
     await loader.install(config.coreEnabled && !temporaryDisabled, config.noLogin);
@@ -469,6 +580,7 @@ const create = async (): Promise<void> => {
  * @param playing - 页面是否正在播放
  */
 const reportMedia = async (playing: boolean): Promise<void> => {
+  const continued = mediaPlaying;
   mediaPlaying = playing;
   if (effectiveDynamics().enabled && !loader?.audioProtected) {
     coordinator.invalidate();
@@ -487,15 +599,17 @@ const reportMedia = async (playing: boolean): Promise<void> => {
     return;
   }
   if (schoolAllowsPlayback()) cutoffMuted = false;
-  if (playing && (!visible || !getMainWindow()?.isVisible() || getMainWindow()?.isMinimized())) {
-    coordinator.invalidate();
-    await pauseMedia();
+  const hidden = !visible || !getMainWindow()?.isVisible() || getMainWindow()?.isMinimized();
+  if (playing && (showSong || (hidden && !continued))) {
     mediaPlaying = false;
+    applyAudioMute(true);
+    await pauseMedia();
     publish();
     return;
   }
+  if (continued !== playing) applyViewBounds();
   if (biliSongTransport.current) {
-    applyAudioMute(store.get("school.bilibili.audioPolicy") !== "parallel");
+    applyAudioMute(showSong || store.get("school.bilibili.audioPolicy") !== "parallel");
     publish();
     return;
   } else {
@@ -524,6 +638,11 @@ const destroy = (): void => {
   songButton = null;
   visibilityGeneration++;
   htmlFullscreen = false;
+  webFullscreen = false;
+  if (songAttached && songView) getMainWindow()?.contentView.removeChildView(songView);
+  songAttached = false;
+  showSong = false;
+  songPlayer.setPresented(false);
   removeWindowListeners?.();
   removeWindowListeners = null;
   coordinator.invalidate();
@@ -548,7 +667,8 @@ export const syncBilibiliConfig = async (): Promise<void> => {
   if (key === lastConfig) return;
   lastConfig = key;
   const scriptKey = songScriptKey();
-  if (scriptKey !== lastSongScriptKey) songPlayer.stop();
+  const scriptsChanged = scriptKey !== lastSongScriptKey;
+  if (scriptsChanged) songPlayer.stop();
   lastSongScriptKey = scriptKey;
   if (!config.enabled) {
     songPlayer.stop();
@@ -558,6 +678,10 @@ export const syncBilibiliConfig = async (): Promise<void> => {
   }
   if (!config.biliSongEnabled) songPlayer.stop();
   if (!view || !loader) return;
+  if (!scriptsChanged) {
+    await reportMedia(mediaPlaying);
+    return;
+  }
   coordinator.invalidate();
   applyAudioMute(config.audioPolicy === "muted");
   await loader.install(config.coreEnabled && !temporaryDisabled, config.noLogin);
@@ -573,6 +697,10 @@ export const syncBilibiliConfig = async (): Promise<void> => {
 export const bilibiliCommand = async (command: string, value?: unknown): Promise<BilibiliState> => {
   if (locked) throw new Error("正在清理浏览器数据");
   if (command === "status") return getBilibiliState();
+  if (command === "request-result") {
+    if (value === "added" || value === "duplicate") songButton?.showResult(value === "added");
+    return getBilibiliState();
+  }
   if (command === "clear") {
     locked = true;
     try {
@@ -614,10 +742,8 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
     visibilityGeneration++;
     visible = false;
     occluded = false;
-    view?.setVisible(false);
-    view?.webContents.setBackgroundThrottling(true);
+    applyViewBounds();
     updateSongButton();
-    await pauseMedia();
     publish();
     return getBilibiliState();
   }
@@ -637,7 +763,10 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
       visible = true;
       occluded = command === "occlude";
       applyViewBounds();
-      view!.setVisible(true);
+      break;
+    case "song-surface":
+      if (value === false && sameVideo()) await wc.loadURL(BILIBILI_HOME);
+      selectSurface(value === true);
       break;
     case "bounds": {
       const b = value as typeof bounds;
@@ -659,6 +788,7 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
       if (typeof value !== "string" || !isBilibiliUrl(value))
         throw new Error("仅允许 HTTPS B 站域名");
       error = null;
+      selectSurface(false);
       await wc.loadURL(value);
       break;
     case "back":
@@ -672,14 +802,17 @@ export const bilibiliCommand = async (command: string, value?: unknown): Promise
       wc.reload();
       break;
     case "copy":
-      clipboard.writeText(wc.getURL());
+      clipboard.writeText(surface()!.webContents.getURL());
       break;
     case "theater":
       theater = value === true;
       await applyTheater();
       break;
     case "fullscreen":
-      await wc.executeJavaScript(`document.querySelector('video')?.requestFullscreen()`, true);
+      await surface()!.webContents.executeJavaScript(
+        `document.querySelector('video')?.requestFullscreen()`,
+        true,
+      );
       break;
     case "disable-core":
     case "restore-core":

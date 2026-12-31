@@ -577,15 +577,18 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
   await evaluate(
     client,
     `(async () => {
-    await document.getElementById('app').__vue_app__.config.globalProperties.$router.push('/');
-    await new Promise(done=>setTimeout(done,300));
+    await document.getElementById('app').__vue_app__.config.globalProperties.$router.push('/search?q=CarbonVPlayer');
+    await new Promise(done=>setTimeout(done,650));
   })()`,
   );
-  assert.equal(
-    await evaluate(browserClient, "window.__carbonvFocusTestMedia.paused"),
-    true,
-    "离开页面没有暂停媒体",
+  const searchDetail = await evaluate<{ paused: boolean; time: number }>(
+    browserClient,
+    "({paused:window.__carbonvFocusTestMedia.paused,time:window.__carbonvFocusTestMedia.currentTime})",
   );
+  assert.equal(searchDetail.paused, false, "进入搜索详情暂停了网页");
+  assert.ok(searchDetail.time > playing.time + 0.2, "进入搜索详情后媒体时钟停止");
+  const hidden = await evaluate<BilibiliState>(client, "window.api.bilibili.command('status')");
+  assert.ok(!hidden.visible && hidden.bounds.width === 0, "搜索详情仍被原生网页覆盖");
   await evaluate(
     client,
     `(async () => {
@@ -611,7 +614,7 @@ cplayer.settings.get('player.autoPlay').then(v=>cplayer.settings.set('player.aut
   );
   await writeFile(
     "dist/bilibili-focus.json",
-    JSON.stringify({ focus, playing, restored, routePause: true, classPause: true }, null, 2),
+    JSON.stringify({ focus, playing, restored, searchDetail, classPause: true }, null, 2),
   );
   const background = await verifyBackgroundSchoolPlayback(client, {
     evaluate,

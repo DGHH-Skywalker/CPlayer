@@ -33,15 +33,23 @@ export const requestSongs = (tracks: readonly Track[], context?: PlaybackContext
     seen.add(track.id);
     return true;
   });
-  queue.insertManyToQueue(fresh, queue.queueLength.value, context);
-  const count = fresh.length;
-  if (!count) toast.info("歌曲已经在队列中");
+  if (!fresh.length) {
+    if (tracks.length) toast.info("歌曲已经在队列中");
+    return 0;
+  }
+  const before = queue.queueLength.value;
+  queue.insertManyToQueue(fresh, before, context);
+  const count = queue.queueLength.value - before;
+  if (!count) {
+    toast.info("上课中，点歌暂不可用");
+    return 0;
+  }
+  toast.success(count === 1 ? `点歌成功 · ${fresh[0].title}` : `点歌成功 · 已添加 ${count} 首`);
   const snapshot = schoolState.value;
   const active = snapshot.config.scheduleEnabled
     ? resolveSchedule(snapshot.config, Date.now()).active
     : null;
   if (
-    count &&
     status.playIndex < 0 &&
     snapshot.config.autoPlayFirstRequest &&
     (active?.autoPlayFirstRequest ?? true)

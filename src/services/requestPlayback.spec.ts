@@ -6,6 +6,7 @@ const mock = vi.hoisted(() => ({
   repeat: vi.fn(),
   shuffle: vi.fn(),
   toast: vi.fn(),
+  success: vi.fn(),
   status: { playIndex: -1, fmMode: false, heartMode: false },
 }));
 vi.mock("@/core/player", () => ({
@@ -15,7 +16,7 @@ vi.mock("@/core/player", () => ({
 }));
 vi.mock("@/stores/status", () => ({ useStatusStore: () => mock.status }));
 vi.mock("@/stores/media", () => ({ useMediaStore: () => ({ clear: vi.fn() }) }));
-vi.mock("@/composables/useToast", () => ({ toast: { info: mock.toast } }));
+vi.mock("@/composables/useToast", () => ({ toast: { info: mock.toast, success: mock.success } }));
 vi.mock("localforage", () => ({
   default: { createInstance: () => ({ setItem: async () => {}, getItem: async () => null }) },
 }));
@@ -48,6 +49,7 @@ describe("统一校园 FIFO 点歌", () => {
     requestSongs([track("b"), track("c"), track("b")]);
     expect(queue.value.map((t) => t.id)).toEqual(["a", "b", "c"]);
     requestSongs([track("b")]);
+    expect(mock.success.mock.calls).toEqual([["点歌成功 · a"], ["点歌成功 · 已添加 2 首"]]);
     expect(mock.toast).toHaveBeenCalledWith("歌曲已经在队列中");
     expect(queue.value.map((t) => t.id)).toEqual(["a", "b", "c"]);
     moveInQueue(2, 1);
@@ -68,6 +70,7 @@ describe("统一校园 FIFO 点歌", () => {
     schoolState.value = { ...schoolState.value, endAt: Date.now() + 60000, pendingClear: "event" };
     expect(requestSongs([track("a")])).toBe(0);
     expect(queue.value).toEqual([]);
+    expect(mock.success).not.toHaveBeenCalled();
   });
   it("关闭首首自动播放后只添加，空和无效曲目不会加载", () => {
     schoolState.value = {

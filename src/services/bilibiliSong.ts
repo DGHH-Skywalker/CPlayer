@@ -7,7 +7,7 @@ import { useStatusStore } from "@/stores/status";
 import { useMediaStore } from "@/stores/media";
 import { canRequestNow, schoolState } from "@/stores/school";
 import * as playback from "@/services/playback";
-import { nextTrack, stop } from "@/core/player";
+import { nextTrack, stop, setVolume, setSpeed } from "@/core/player";
 import { queueLength } from "@/stores/queue";
 import { toast } from "@/composables/useToast";
 
@@ -42,6 +42,8 @@ export const handleBilibiliSongEvent = async (event: BilibiliSongEvent): Promise
     return;
   const status = useStatusStore();
   if (status.currentTrack?.id !== owner.id || useMediaStore().track?.id !== owner.id) return;
+  if (event.volume !== undefined && event.volume !== status.volume) void setVolume(event.volume);
+  if (event.speed !== undefined && event.speed !== status.speed) void setSpeed(event.speed);
   if (!acceptBilibiliPosition(event)) return;
   status.position = event.position;
   status.duration = event.duration;

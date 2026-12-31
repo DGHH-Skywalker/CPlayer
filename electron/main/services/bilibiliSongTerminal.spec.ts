@@ -4,6 +4,10 @@ import type { SchoolConfig } from "@shared/types/school";
 import { createBilibiliSong } from "@shared/bilibiliSong";
 
 const mocks = vi.hoisted(() => ({
+  foreground: false,
+  minimized: false,
+  cssFullscreen: undefined as ((active: boolean) => void) | undefined,
+  throttling: vi.fn(),
   protected: true,
   dynamicsEnabled: true,
   protectionChanged: undefined as ((value: boolean) => void) | undefined,
@@ -32,7 +36,7 @@ vi.mock("electron", async () => {
     getTitle = () => "Fixture";
     getUserAgent = () => "Chromium";
     setUserAgent = vi.fn();
-    setBackgroundThrottling = vi.fn();
+    setBackgroundThrottling = mocks.throttling;
     setWindowOpenHandler = vi.fn();
     isLoading = () => false;
     closed = false;
@@ -75,8 +79,8 @@ vi.mock("electron", async () => {
 vi.mock("@main/window", async () => {
   const { EventEmitter } = await import("node:events");
   const main = Object.assign(new EventEmitter(), {
-    isVisible: () => false,
-    isMinimized: () => false,
+    isVisible: () => mocks.foreground,
+    isMinimized: () => mocks.minimized,
     getContentSize: () => [1000, 800],
     webContents: { getZoomFactor: () => 1 },
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
@@ -132,7 +136,9 @@ vi.mock("./bilikitLoader", () => ({
       media: (playing: boolean) => void,
       report: (event: unknown) => void,
       protectionChanged: (value: boolean) => void,
+      fullscreen: (active: boolean) => void,
     ) {
+      mocks.cssFullscreen = fullscreen;
       mocks.mediaReport = media;
       mocks.report = report;
       mocks.protectionChanged = protectionChanged;
@@ -146,10 +152,17 @@ vi.mock("./bilikitLoader", () => ({
 }));
 vi.mock("./mvAudioCoordinator", () => ({
   MvAudioCoordinator: class {
+    update = vi.fn(async () => {});
     invalidate = vi.fn();
   },
 }));
-vi.mock("./bilibiliSongButton", () => ({ BilibiliSongButton: class {} }));
+vi.mock("./bilibiliSongButton", () => ({
+  BilibiliSongButton: class {
+    view = { getBounds: () => ({ x: 0, y: 0, width: 176, height: 44 }) };
+    update = vi.fn();
+    dispose = vi.fn();
+  },
+}));
 vi.mock("@main/ipc/player", () => ({ stopPlaybackCompletely: vi.fn() }));
 vi.mock("./nowPlaying", () => ({ onPlayStateChange: vi.fn(), onPosition: vi.fn() }));
 vi.mock("./media", () => ({ setMetadata: vi.fn(), setPlayState: vi.fn(), setTimeline: vi.fn() }));
@@ -163,6 +176,7 @@ const track = createBilibiliSong("https://www.bilibili.com/video/BV1wHWe68Eh3/",
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  mocks.foreground = mocks.minimized = false;
   mocks.protected = true;
   mocks.dynamicsEnabled = true;
   mocks.allowed = true;
@@ -593,5 +607,98 @@ describe("后台文档元数据回退", () => {
     expect(
       mocks.send.mock.calls.filter(([channel]) => channel === "bilibili:song-metadata"),
     ).toHaveLength(0);
+  });
+});
+
+describe("前台视频与应用播放条", () => {
+  it("普通网页从搜索详情进入后台、最小化和还原时均不发暂停，上课仍强停", async () => {
+    mocks.foreground = true;
+    const browser = await import("./bilibiliBrowser");
+    await browser.bilibiliCommand("show");
+    mocks.mediaReport!(true);
+    await browser.bilibiliCommand("occlude");
+    await browser.bilibiliCommand("hide");
+    mocks.minimized = true;
+    mocks.main!.emit("minimize");
+    mocks.mediaReport!(true);
+    expect(mocks.throttling).toHaveBeenLastCalledWith(false);
+    expect(browser.getBilibiliState()).toMatchObject({ visible: false, mediaPlaying: true });
+    mocks.minimized = false;
+    mocks.main!.emit("restore");
+    await browser.bilibiliCommand("show");
+    expect(mocks.execute).not.toHaveBeenCalled();
+    mocks.allowed = false;
+    browser.onSchoolCutoff();
+    expect(mocks.mute).toHaveBeenLastCalledWith(true);
+    expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining("v.pause()"));
+  });
+
+  it("同一视频分 P 复用队列页，其他分 P 保持独立，原生与网页全屏均隐藏按钮", async () => {
+    mocks.foreground = true;
+    const browser = await import("./bilibiliBrowser");
+    await browser.bilibiliCommand("show");
+    const normal = mocks.contents!;
+    normal.url = track.bilibili!.url + "?p=2";
+    await browser.playBilibiliSong(track, "owner", true);
+    const song = mocks.contents!;
+    song.emit("dom-ready");
+    expect(browser.getBilibiliState().songVisible).toBe(false);
+    normal.url = track.bilibili!.url + "?share=1";
+    normal.emit("did-navigate-in-page", {}, normal.url, true);
+    expect(browser.getBilibiliState()).toMatchObject({
+      songVisible: true,
+      url: track.bilibili!.url,
+    });
+    expect(browser.getBilibiliState().buttonBounds).not.toBeNull();
+    normal.emit("enter-html-full-screen");
+    expect(browser.getBilibiliState().buttonBounds).not.toBeNull();
+    song.emit("enter-html-full-screen");
+    expect(browser.getBilibiliState().buttonBounds).toBeNull();
+    song.emit("leave-html-full-screen");
+    expect(browser.getBilibiliState().buttonBounds).not.toBeNull();
+    mocks.cssFullscreen!(true);
+    expect(browser.getBilibiliState().buttonBounds).toBeNull();
+    mocks.cssFullscreen!(false);
+    expect(browser.getBilibiliState().buttonBounds).not.toBeNull();
+    await browser.controlBilibiliSong("stop", "owner");
+    expect(browser.getBilibiliState().songAvailable).toBe(false);
+  });
+
+  it("网页解除暂停必须存在前台输入，最小化和上课会作废该输入", async () => {
+    mocks.foreground = true;
+    const browser = await import("./bilibiliBrowser");
+    await browser.bilibiliCommand("show");
+    await browser.playBilibiliSong(track, "owner", false);
+    const song = mocks.contents!;
+    song.emit("dom-ready");
+    await browser.bilibiliCommand("song-surface", true);
+    const resume = {
+      token: "owner",
+      state: "paused",
+      reason: "page-play",
+      position: 1000,
+      duration: 10000,
+    };
+    mocks.execute.mockClear();
+    mocks.report!(resume);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    song.emit("before-mouse-event", {}, { type: "mouseDown" });
+    mocks.report!(resume);
+    expect(mocks.execute).toHaveBeenCalledWith(
+      expect.stringContaining('__carbonvSongControl?.("play"'),
+      true,
+    );
+    await browser.controlBilibiliSong("pause", "owner");
+    song.emit("before-input-event", {}, { type: "keyDown" });
+    mocks.minimized = true;
+    mocks.main!.emit("minimize");
+    mocks.execute.mockClear();
+    mocks.report!(resume);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    mocks.allowed = false;
+    browser.onSchoolCutoff();
+    mocks.report!(resume);
+    expect(song.closed).toBe(true);
+    expect(events().at(-1)?.state).toBe("stopped");
   });
 });

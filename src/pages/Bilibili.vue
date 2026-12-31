@@ -26,12 +26,16 @@ const addSong = (track: Track): void => {
     if (!canRequestNow()) throw new Error("上课中，点歌暂不可用");
     if (queue.value.some((item) => item.id === track.id)) {
       toast.info("歌曲已经在队列中");
+      void command("request-result", "duplicate");
       return;
     }
     if (isSchoolMode()) {
       if (!requestSong(track)) return;
-    } else player.insertManyToQueue([track], "end");
-    toast.info("哔哩Song 已加入播放列表");
+    } else {
+      if (!player.insertManyToQueue([track], "end")) return;
+      toast.success(`点歌成功 · ${track.title}`);
+    }
+    void command("request-result", "added");
   } catch (e) {
     error.value = String(e);
   }
@@ -45,7 +49,7 @@ const command = async (name: string, value?: unknown): Promise<void> => {
     error.value = String(e);
   }
 };
-/** 搜索等弹窗仅遮住画面，离开页面或窗口隐藏才暂停媒体 */
+/** 仅同步画面占位，搜索、路由和窗口可见性均不代表暂停意图 */
 const syncBounds = async (): Promise<void> => {
   if (disposed || !surface.value) return;
   const revision = ++layoutRevision;
@@ -131,7 +135,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col h-full min-h-0 overflow-hidden gap-2 p-3">
     <div class="flex flex-wrap items-center gap-2">
-      <SButton @click="command('reload')">刷新</SButton>
+      <SButton v-if="state?.songAvailable" @click="command('song-surface', !state.songVisible)">
+        {{ state.songVisible ? "浏览其他视频" : "当前播放" }}
+      </SButton>
+      <SButton v-if="!state?.songVisible" @click="command('reload')">刷新</SButton>
       <SButton @click="command('copy')">复制链接</SButton>
       <SButton @click="theater = !theater">{{ theater ? "网页浏览模式" : "MV 剧场模式" }}</SButton>
       <SButton @click="command('fullscreen')">全屏</SButton>

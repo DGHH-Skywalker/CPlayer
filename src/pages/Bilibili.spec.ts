@@ -94,7 +94,7 @@ describe("B 站搜索焦点与页面生命周期", () => {
     expect(mocks.command.mock.calls.every(([name]) => name === "bounds")).toBe(true);
   });
 
-  it("弹窗打开时离开页面仍执行完整隐藏，不能继续后台播放", async () => {
+  it("弹窗打开时进入搜索详情只隐藏原生画面", async () => {
     await settleLayout();
     openOverlay();
     await settleLayout();
@@ -105,7 +105,7 @@ describe("B 站搜索焦点与页面生命周期", () => {
     expect(mocks.command).toHaveBeenCalledWith("hide", undefined);
   });
 
-  it("窗口隐藏或音乐全屏仍执行完整隐藏", async () => {
+  it("窗口隐藏或音乐全屏只隐藏原生画面", async () => {
     await settleLayout();
     mocks.command.mockClear();
     vi.spyOn(document, "hidden", "get").mockReturnValue(true);

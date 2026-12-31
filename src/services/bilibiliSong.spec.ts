@@ -4,6 +4,8 @@ import { createBilibiliSong, parseBilibiliSong } from "@shared/bilibiliSong";
 
 const mocks = vi.hoisted(() => ({
   next: vi.fn(),
+  volume: vi.fn(),
+  speed: vi.fn(),
   playerStop: vi.fn(),
   control: vi.fn(),
   play: vi.fn(),
@@ -23,7 +25,12 @@ const mocks = vi.hoisted(() => ({
   allowed: true,
 }));
 vi.mock("./bilibiliSongMetadata", () => ({ applyBilibiliSongMetadata: vi.fn() }));
-vi.mock("@/core/player", () => ({ nextTrack: mocks.next, stop: mocks.playerStop }));
+vi.mock("@/core/player", () => ({
+  nextTrack: mocks.next,
+  stop: mocks.playerStop,
+  setVolume: mocks.volume,
+  setSpeed: mocks.speed,
+}));
 vi.mock("@/stores/queue", () => ({ queueLength: { value: 3 }, queue: { value: [] } }));
 vi.mock("@/router", () => ({
   default: { push: mocks.navigate, currentRoute: { value: { path: "/bilibili" } } },
@@ -85,6 +92,26 @@ describe("哔哩Song 网页队列", () => {
       "https://www.bilibili.com/video/BV1wHWe68Eh3/?p=-1",
     ])
       expect(() => parseBilibiliSong(url)).toThrow();
+  });
+  it("仅当前视频的网页操作可以同步音量和倍速", async () => {
+    await startBilibiliSong(track, true);
+    const token = mocks.play.mock.calls[0]![1];
+    const event = {
+      token,
+      trackId: track.id,
+      state: "playing" as const,
+      position: 1250,
+      duration: 10000,
+      volume: 0.35,
+      speed: 1.25,
+    };
+    await handleBilibiliSongEvent({ ...event, token: "old" });
+    expect(mocks.volume).not.toHaveBeenCalled();
+    expect(mocks.speed).not.toHaveBeenCalled();
+    await handleBilibiliSongEvent(event);
+    expect(mocks.volume).toHaveBeenCalledWith(0.35);
+    expect(mocks.speed).toHaveBeenCalledWith(1.25);
+    expect(mocks.status.position).toBe(1250);
   });
   it("自然结束只推进一次，旧结束事件无效", async () => {
     await startBilibiliSong(track, true);

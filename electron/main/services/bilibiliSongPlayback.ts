@@ -27,6 +27,9 @@ interface SongPlaybackOptions {
   config(): SchoolConfig["bilibili"];
   temporaryDisabled(): boolean;
   beforeStart(): void;
+  surface?(view: WebContentsView | null): void;
+  openLink?(url: string): void;
+  webFullscreen?(contents: WebContents, active: boolean): void;
   emit(event: BilibiliSongEvent): void;
   volume(): number;
   speed(): number;
@@ -42,12 +45,25 @@ export class BilibiliSongPlayback {
   private owner: SongOwner | null = null;
   private volume = 1;
   private speed = 1;
+  private presented = false;
+  private inputUntil = 0;
 
   /**
    * 注入校园闸门和应用事件出口，远程文档不持有这些能力
    * @param options - 主进程的配置、权限与状态桥
    */
   constructor(private options: SongPlaybackOptions) {}
+
+  /**
+   * 只有前台显示的队列网页可以接收用户操作与视频全屏请求
+   * @param visible - 同一播放文档是否正在主窗口中显示
+   */
+  setPresented(visible: boolean): void {
+    this.presented = visible;
+    if (!visible) this.inputUntil = 0;
+    const wc = this.view?.webContents;
+    if (wc && !wc.isDestroyed()) setBackgroundBilibiliContents(visible ? null : wc.id);
+  }
 
   /** 当前队列项的非敏感状态 */
   get current(): BilibiliSongEvent | null {
@@ -72,6 +88,9 @@ export class BilibiliSongPlayback {
     const view = this.view;
     this.view = null;
     if (view && !view.webContents.isDestroyed()) view.webContents.setAudioMuted(true);
+    this.presented = false;
+    this.inputUntil = 0;
+    if (view) this.options.surface?.(null);
     setBackgroundBilibiliContents(null);
     this.loader?.dispose();
     this.loader = null;
@@ -129,6 +148,20 @@ export class BilibiliSongPlayback {
       this.stop(owner.event.token);
       return;
     }
+    const fromPage = this.presented && performance.now() < this.inputUntil;
+    if (event.reason === "page-play" || event.reason === "page-pause") {
+      if (!fromPage || terminal) return;
+      if (event.state !== "paused") return;
+      this.inputUntil = 0;
+      owner.wantsPlay = event.reason === "page-play";
+      this.applyMute();
+      if (owner.wantsPlay) {
+        void this.execute("play", owner);
+        return;
+      }
+    }
+    const parameters = event.reason === "page-parameters" && fromPage && !terminal;
+    if (event.reason === "page-parameters" && !parameters) return;
     if (event.state === "playing" && !owner.wantsPlay) {
       this.applyMute();
       void this.execute("pause", owner);
@@ -137,6 +170,14 @@ export class BilibiliSongPlayback {
     owner.event = {
       token: owner.event.token,
       trackId: owner.track.id,
+      volume:
+        parameters && Number.isFinite(event.volume) && event.volume! >= 0 && event.volume! <= 1
+          ? event.volume
+          : undefined,
+      speed:
+        parameters && Number.isFinite(event.speed) && event.speed! >= 0.5 && event.speed! <= 2
+          ? event.speed
+          : undefined,
       state: event.state,
       position: Math.max(0, event.position),
       duration: Math.max(0, event.duration),
@@ -235,7 +276,25 @@ export class BilibiliSongPlayback {
         .getUserAgent()
         .replace(/\s(?:Electron|Cplayer|carbonv_player|CarbonVPlayer)\/[^\s]+/gi, ""),
     );
-    wc.setWindowOpenHandler(() => ({ action: "deny" }));
+    /** 由 Electron 记录真实输入，网页自行合成的点击不能解除应用暂停 */
+    const noteInput = (): void => {
+      if (this.presented && this.isCurrent(owner)) this.inputUntil = performance.now() + 1000;
+    };
+    wc.on("before-mouse-event", (_event, input) => {
+      if (["mouseDown", "mouseUp", "mouseWheel"].includes(input.type)) noteInput();
+    });
+    wc.on("before-input-event", (_event, input) => {
+      if (input.type === "keyDown") noteInput();
+    });
+    /** 仅将前台用户打开的链接交给普通浏览页，后台续播导航仍被阻断 */
+    const openLink = (url: string): void => {
+      if (this.isCurrent(owner) && this.presented && performance.now() < this.inputUntil)
+        this.options.openLink?.(url);
+    };
+    wc.setWindowOpenHandler(({ url }) => {
+      openLink(url);
+      return { action: "deny" };
+    });
     /** 单视频载体不接收普通网页导航或分 P 自动续播 */
     const guardNavigation = (event: Electron.Event, url: string): void => {
       let same = false;
@@ -244,7 +303,10 @@ export class BilibiliSongPlayback {
       } catch {
         /* 非视频地址不允许进入音频载体 */
       }
-      if (!same) event.preventDefault();
+      if (!same) {
+        event.preventDefault();
+        openLink(url);
+      }
     };
     wc.on("will-navigate", guardNavigation);
     wc.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
@@ -252,6 +314,7 @@ export class BilibiliSongPlayback {
     });
     wc.on("will-attach-webview", (event) => event.preventDefault());
     wc.on("dom-ready", () => {
+      if (this.isCurrent(owner) && wc.getURL() !== "about:blank") this.options.surface?.(view);
       if (this.isCurrent(owner) && owner.wantsPlay) void this.execute("play", owner);
       void this.readPageMetadata(owner, wc);
     });
@@ -295,6 +358,9 @@ export class BilibiliSongPlayback {
         },
         () => {
           if (this.owner === owner) this.applyMute();
+        },
+        (active) => {
+          if (this.isCurrent(owner)) this.options.webFullscreen?.(wc, active);
         },
       );
       this.loader = loader;
@@ -418,7 +484,10 @@ export class BilibiliSongPlayback {
       owner.seekOrder++;
     }
     if (command === "inspect" && seekId !== owner.seekId) return;
-    if (command === "play" || command === "pause") owner.wantsPlay = command === "play";
+    if (command === "play" || command === "pause") {
+      this.inputUntil = 0;
+      owner.wantsPlay = command === "play";
+    }
     this.applyMute();
     const result = { seekId: owner.seekId, seekOrder: owner.seekOrder };
     await this.execute(command, owner, position ?? 0);
