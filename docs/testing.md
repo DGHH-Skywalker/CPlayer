@@ -323,3 +323,19 @@ Windows runner 没有实体音频输出端点，`nativeAudio.verified=false`；�
 证据计算及测试音定向测试 7 项、脚本语法、ESLint 与 Prettier 本地通过；Windows 工具预检由 [专用工作流](https://github.com/DGHH-Skywalker/CPlayer/actions/workflows/carbonv-field-acceptance.yml) 执行。现场结果仍等待对应设备与本人操作，不覆盖 1.5.0 已发布标签和附件。
 
 最终工具预检与补充发布 [47114811191](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/47114811191) 全通过：真实固定版本启动、原生采集模块加载、Windows 数据隔离和临时目录清理通过，七项证据/测试音回归通过。公开现场 ZIP 与独立校验文件已下载，ZIP 内程序、ASAR 和原生模块摘要一致；大陆代理 ZIP 完整下载核验通过，159949936 字节，SHA-256 `7e6baf669c46efe9bb10e66e7a42554487998586641df8d08a8d0f6880c1258c`。原始九个附件摘要保持不变，另有两个现场补充附件。预检报告的六项现场检查仍未执行，明确保持未验证，见 [现场说明](windows-field-acceptance.md)。
+
+## 2027-01-01 v1.5.1 正式发布
+
+[正式 Release](https://github.com/DGHH-Skywalker/CPlayer/releases/tag/v1.5.1) 与[发布流程](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/53092568189) 对应提交 `c72e454836d93a8788f464731bad2ebf40867867`。类型、Lint、文档、118 个文件中的 894 项 Web 测试、53 项 Node 测试、134 项原生音频测试与三档 Electron 缩放检查通过，4 项原生测试忽略。
+
+实际便携版中，搜索前后的进度从 1.069 秒推进至 2.232 秒，暂停定位到 5 秒后保持暂停，恢复播放再最小化后进度到达 6.132 秒。关闭校园首页、单独启用调度时，跨越上课时间后进入 `CLASS`，367 毫秒后确认持久队列为空，旧任务未恢复。配置迁移与重启保留通过。Windows 测试机没有音频输出端点，`nativeAudio.verified=false`。实体扬声器、休眠唤醒、本人账号、多显示器和安装卸载向导仍待现场验收。
+
+[真实网站测试](https://github.com/DGHH-Skywalker/CPlayer/actions/runs/53092571089) 的四组匿名样本均在搜索失焦和最小化后继续播放，片尾事件各触发一次。增强与最大压制两组解码 1920×1080，关闭免登录增强和关闭 Core 两组解码 640×360。
+
+已下载并校验全部 9 个 GitHub 附件，核对来源提交、固定 Core 和 WASM、ZIP 完整性、便携标记及独立数据目录。下表中的三份程序从 gh-proxy.org 完整下载后均与原件一致。详见[发布说明](releases/v1.5.1.md)。
+
+| 文件                             |    字节数 | SHA-256                                                            |
+| -------------------------------- | --------: | ------------------------------------------------------------------ |
+| `Cplayer-1.5.1-x64-portable.exe` | 110925532 | `b56ddb02dcab89b3bc1cacb864c4d46d1e4dc01a5bbb84fb6dc56af3a9dc70d5` |
+| `Cplayer-1.5.1-x64-setup.exe`    | 122548695 | `e804ff6765e7a17acd9072a711c1a95d6aee44eadd740fa207083dee3481d543` |
+| `Cplayer-1.5.1-x64-portable.zip` | 162961356 | `b36c9498fc9c67a5f0e9fb22131ec8cab1e9c9afbb2cca1d055ce3647de2715f` |
