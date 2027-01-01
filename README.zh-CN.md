@@ -8,7 +8,7 @@
 
 在 [GitHub Releases](https://github.com/DGHH-Skywalker/CPlayer/releases/latest) 下载 Windows x64 安装包（setup）、单文件便携版（portable EXE）或免安装 ZIP。每次发布均附源码、构建来源和 `SHA256SUMS.txt`。中国大陆镜像地址列在对应 Release 中；镜像为第三方下载代理，请使用同一版本的校验值核对文件。
 
-当前版本：[Cplayer v1.5.0](docs/releases/v1.5.0.md)，同步上游播放恢复、歌词能力及兼容性改进，新增免安装 ZIP。便携升级请保留程序同级的 `UserData` 文件夹，课表和其他配置继续迁移保留。
+当前版本：[Cplayer v1.5.1](docs/releases/v1.5.1.md)，新增点歌成功提示，哔哩Song 网页与底栏双向同步，进入搜索详情和最小化时保持播放。便携升级请保留程序同级的 `UserData` 文件夹，课表和其他配置继续迁移保留。
 
 ## 主要功能
 
@@ -18,7 +18,7 @@
 - 普通音乐模式：本地音乐、流媒体、歌词、歌单与播放队列
 - 校园点歌模式：纯搜索首页、FIFO 队尾点歌、去重、拖拽排序
 - 课间调度：上海时区每周作息、特殊日期与停用日期，到上课时间强制停止并清空当前队列
-- 独立 B 站浏览器：网页与 MV 剧场、独立登录存储、固定本地 Core、音频协调、浏览数据管理；打开顶部搜索弹窗和普通焦点转移不打断视频
+- 独立 B 站浏览器：网页与 MV 剧场、独立登录存储、固定本地 Core、音频协调、浏览数据管理；搜索、查看搜索详情、切换应用页面和最小化窗口时继续播放
 - 实验性「哔哩Song」：将当前 MV 页面加入队列，结束后拦截站点续播并交接下一项
 - 独立发布：通过 GitHub Actions 检查、构建和发布，不连接原官方自动更新流程
 
@@ -52,7 +52,7 @@ pnpm build:win --x64 --publish never
 
 遵循 [AGPL-3.0](LICENSE)，原作者和贡献者保留各自代码版权，来源见 [NOTICE](NOTICE.md)。Core 保留 [MIT 许可](vendor/bilikit/LICENSE) 及 [品牌资产条款](vendor/bilikit/BRAND-ASSETS.md)。平台商标、音乐与视频内容归相应权利人所有。
 
-[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.5.0](docs/releases/v1.5.0.md)
+[插件中心与 SDK](docs/plugins/center.md) · [NoiseLimiter](docs/noiselimiter.md) · [v1.5.1](docs/releases/v1.5.1.md)
 
 [渐进启动与按需加载](docs/startup-loading.md)：先准备播放与歌词，优先分发历史歌曲恢复，设置和非核心弹窗按点击加载。
 
